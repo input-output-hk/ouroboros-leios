@@ -32,6 +32,7 @@ const sidebars: SidebarsConfig = {
         "development/benchmark-reports",
         "development/cost-estimator",
         "development/feasibility-report",
+        "development/red-team-november-assessment",
       ],
     },
     {

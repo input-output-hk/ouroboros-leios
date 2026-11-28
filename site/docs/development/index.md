@@ -9,7 +9,8 @@ Currently, it contains:
 - [**Benchmark reports**](./benchmark-reports) of Leios node release candidates, as run by the Performance & Tracing team on the cardano-node benchmarking cluster.
 - [**Cost estimator**](./cost-estimator), which projects the operating costs of a Leios node from confirmed transaction throughput.
 - [**Feasibility report**](./feasibility-report.md), which measures the Leios transaction pipeline on MusashiNet and the cardano-node benchmarking cluster.
+- [**Red Team assessment (November 2026)**](./red-team-november-assessment.md) summarizes adversarial testing, validated mitigations, and open security questions.
 
-The [Research and development](./overview) section holds historic material from the research phase of the project. It remains a valid reference wherever it has not been superseded by material in this section.
+The [Research and development](./research.md) section holds historic material from the research phase of the project. It remains a valid reference wherever it has not been superseded by material in this section.
 
 For the protocol specification, design documents, papers and presentations, see the [Resources](../resources) page.
