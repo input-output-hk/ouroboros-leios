@@ -545,7 +545,7 @@ Ad-hoc runs on a local twelve-node devnet, not a published benchmark, suggest th
 
 Two points of interpretation matter for the design. First, nothing in the protocol makes a large Mempool expensive; it is expensive because the implementation still performs work proportional to Mempool contents while a block is being produced, which converts depth into forging latency. Holding more transactions is precisely what fills endorser blocks, and the shallower configuration paid for its stability with a measurable throughput loss at low load. The objective is therefore not a small Mempool but a cheap large one, with a capacity chosen for memory and fairness rather than one that silently keeps forging affordable. Second, if the work on the critical path cannot be made sufficiently sublinear, an explicit governor is preferable to a capacity limit that happens to serve as one.
 
-The solution is a threefold design: removing the lock contention so that accepting, diffusing and forging proceed concurrently (the *double-buffered mempool*), exploiting transaction validity ranges to make advancing the slot cheap, and keeping ready-to-forge views so that block production never re-applies the whole mempool on the critical path. The data structures and function names below track the `ouroboros-consensus` implementation and may evolve.
+The solution is a threefold design: removing the lock contention so that accepting, diffusing and forging proceed concurrently (the *double-buffered mempool*), *prepared forging*, which prepares each block a lead time ahead of its leader slot so that block production never re-applies the mempool on the critical path, and forges with whatever part is ready when preparation runs out of time. The data structures and function names below track the `ouroboros-consensus` implementation and may evolve.
 
 ![](./mempool-component-diagram.svg)
 
@@ -598,54 +598,65 @@ The result is still correct: the on-screen state is identical to re-applying all
 
 One mutation breaks the purely additive picture the converging loop relies on. `Remove` force-drops a given set of transactions *even though they are still valid*. It exists only for a rare inconsistency: the node forged a block the ledger then rejected, so those transactions must leave the Mempool or they would be forged into the same rejected block again. A `Sync` cannot stand in for it, since re-application would find the transactions valid (that is how they entered a block in the first place) and, the block having not been adopted, there is no new `base` to sync. Because `Remove` deletes rather than appends, an in-flight `Sync` that snapshotted before it would resurrect the deleted transactions when it flips. The double-buffer keeps the loop additive by **preempting**: a `Remove` commits on screen and restarts any in-flight `Sync` from a fresh, post-removal snapshot. This is cheap precisely because `Remove` is a rare recovery action, never the normal way forged transactions leave the Mempool (that is an ordinary `Sync` once the node adopts its own block); were removals to become frequent, replaying an additions-and-removals log during the sync would be preferable to restarting it.
 
-#### Cheap ticking
+#### Prepared forging
 
-> [!WARNING]
->
-> TODO: Not yet implemented and incomplete design. How will this exactly result in less checking in the forge loop? Shouldn't we incorporate knowledge of the leader schedule?
+Forging needs the transactions applicable at the forging slot, on the ledger state the block extends. The Mempool holds what is valid on the selection's tip at the slot after it, which is what relaying needs. By the time the node leads, the slot has moved on, so transactions may have expired or a new epoch's rules may apply, and under Leios the base may differ when the block certifies an EB (see [the certifying case](#the-certifying-case)). Bridging either gap means re-applying the Mempool, `O(|txs|)` work that must stay off the critical path.
 
-A transaction is applicable only over a **validity range** of slots: its own validity interval (`invalidBefore`/`invalidHereafter`), together with the era and protocol parameters that govern how it is validated. So advancing the slot, not only changing the `base`, can invalidate a transaction.
+The design therefore separates two concerns:
 
-Two facts keep this cheap to track. The era and protocol parameters change only at **epoch boundaries**, so within an epoch the validation rules are fixed. And the mempool commits to an `interval` of its own, a window reaching to the next expected block or the epoch boundary, admitting only transactions valid across the whole of it:
+- The **Mempool** decides what to accept, diffuse and evict, validated on the selection's tip and kept current by `Sync` as described above. Nothing about it changes.
+- **Prepared forging** decides what goes into the node's next block: the Mempool's transactions, re-applied on the base the block will extend, at the slot it will be forged in (`PreparedTxs`). Only a block producer prepares them, and only ahead of a slot it leads.
+
+Preparing is deliberately a simple part of block production, separate from the Mempool. It only reads Mempool snapshots and needs no locks, threads or coordination with `Sync`:
 
 ```haskell
-data MempoolState = MempoolState
-  { base     :: LedgerState
-  , interval :: (SlotNo, SlotNo)  -- slot range the whole mempool is valid over
-  , txs      :: [Tx]
-  }
+-- No transactions prepared yet for forging at a slot on a ledger state, for a block of the given capacity.
+emptyPreparedTxs :: LedgerState -> SlotNo -> Capacity -> PreparedTxs
+
+-- Re-apply, in order, the snapshot's transactions not considered yet,
+-- leaving out those that do not apply, until the block is full.
+extendPreparedTxs :: PreparedTxs -> MempoolSnapshot -> PreparedTxs
 ```
 
-A third operation, `Tick`, advances the current slot as a cheap **intersection**: as long as the new slot stays within `interval`, nothing observable to the transactions changes and nothing is re-applied. Leaving the `interval`, at the latest at an epoch boundary, forces a re-apply (and a re-validate on a new era). Since `interval` is roughly a 20-slot window, from the current tip or epoch start to the next expected block or epoch end, maintaining it lets the node advance many slots between the bigger, base-changing rebases without ever touching `txs`. The trade-off is that a transaction whose own validity range is narrower than `interval` cannot be admitted, which is acceptable for the performance win.
+1. **Prepare.** Each slot, the forging thread checks whether the node leads the slot `s` its *lead time* `t` slots ahead, so every slot is checked once, as without preparation. If it leads `s`, it keeps the proof, decides what the block will be (see [the certifying case](#the-certifying-case)), and re-applies a Mempool snapshot (`reapplyTx`) on its tip at `s`, until it holds as many transactions as its block and the EB it announces can carry. A transaction that does not apply at `s`, expired or conflicting, is left out of the block but stays in the Mempool: preparing filters, it never evicts.
+2. **Catch up.** It takes in newer snapshots, re-applying only what arrived meanwhile, until `s` or until the block is full. This is best effort: a transaction arriving too late waits for the next block.
+3. **Restart.** If the selection changes before `s`, preparation starts over on the new tip in whatever time is left.
+4. **Forge.** At `s`, if the prepared block's base is the tip being extended, block production takes the prepared transactions as they stand, a split at worst `O(log n)`, and the proof from step 1; only the KES key still evolves. Nothing is re-applied.
 
-#### Ready-to-forge views
+None of this looks inside a transaction, at validity intervals or dependencies among transactions; preparing keeps what the ledger accepts at `s`. A transaction expiring before `s` is simply not in the block, however many an adversary sprinkles through the Mempool. Nothing is refused for its validity range, and the Mempool drops a transaction only when `Sync` finds it invalid on the tip, as today.
+
+The remaining exposure is a block arriving between `s-t` and `s`, leaving the restarted preparation too little time; the forge then uses the part that is ready. Causing this deliberately requires leading the preceding slot and withholding that block, at the expense of its own propagation, the same situation as a late block today.
+
+The leader check for a future slot uses the epoch nonce and stake distribution, both fixed for the epoch, so the forging thread evaluates it a lead time ahead, and the proof holds on any tip in that epoch. Where nothing is prepared for the block it forges, because the node just started, or it leads consecutive slots with a lead time above one slot and was busy preparing the first, it forges **unprepared**: only the RB's own transactions, under the time cap `getSnapshotFor` already has, and no EB. The fallback costs an EB, but never a late block. Preparing must leave the leader slot unobservable from outside, since knowing it in advance lets an adversary target the producer. If preparing evicted transactions, for instance, those the node offers to its peers would leak the slot.
+
+##### Lead time
+
+The lead time is a static configuration value proportional to the capacity a block fills: preparation stops once the block is full, so its work scales with that capacity, plus the transactions it leaves out, not with the Mempool's depth. A `TxRB` fills an RB and the EB it announces, a `CertRB` only the announced EB, after applying the certified closure. It counts slots, since the forging thread wakes once per slot. Re-applying a transaction takes in the order of 100 µs, so beyond 10,000 transactions preparing a block takes more than a second, and a lead time of one second-long slot is too short.
+
+Preparation unfinished at `s` is not abandoned: re-application is an ordered fold, so what has been re-applied so far is a valid block. The forge takes that partial preparation and the node emits a warning, so a lead time too short costs a smaller block, never a late one.
+
+A static value is deliberately preferred over measured costs at this stage. Later refinements fit the same shape: skipping preparation when the Mempool's base and slot already match `s`, or starting from transactions prepared earlier on the same base, such as those a forge did not use, which are already prepared on the block just forged.
+
+##### The certifying case
+
+Under Leios a block producer forges on one of two bases, depending on whether it certifies the EB announced by its tip:
+
+- if it does not certify, the block extends the tip, carries transactions, and announces an EB of further ones;
+- if it certifies, the block's ledger state includes that EB's closure, and the _announced_ transactions must apply on top of the closure.
+
+Which one is decided when preparation starts, at `s-t`: the block certifies if the node holds a certificate for the EB its tip announced, and the block is prepared on that base only. Votes are not what limits certification: an EB is certifiable only by a block at least $3L_\text{hdr} + L_\text{vote} + L_\text{diff}$ after its announcement, and $L_\text{diff}$ must cover the diffusion of EB data, which takes far longer than votes. On the public Leios testnet ($L_\text{hdr} = 1$ s, $L_\text{vote} = 4$ s, $L_\text{diff} = 7$ s, 24 hours of traces), nodes reached quorum a median 4.7 s after the announcing RB's slot and 99.9% within 9.7 s, while no block can certify before 14 s, and a lead time of three one-second slots starts preparing at 11 s. Deciding early therefore loses no certificates, as long as $L_\text{diff}$ is set to cover data diffusion rather than tuned toward vote latency.
+
+The closure is applied within the lead time; if that does not finish by `s`, the `CertRB` announces no EB. Transactions the closure contains or conflicts with fail to re-apply on the certified closure and drop out. So a `CertRB` announces a full EB alongside its certificate at no cost on the critical path.
+
+Relays prepare nothing: they follow the chain through the Mempool's `Sync`. Keeping a certifying view of the Mempool, so that adopting a `CertRB` needs no re-application, would optimise relaying, not forging, and is independent of this design.
 
 > [!WARNING]
 >
-> TODO: Not yet implemented and likely incomplete design
-
-Removing the lock contention lets forging run concurrently with ingestion and diffusion, but it does not by itself make forging fast: the block producer still needs the transactions applicable at the forging slot, and computing that naively means re-applying the mempool at that moment, the `O(|txs|)` cost we must keep off the critical path where only a fraction of a slot is available.
-
-For forging, a block producer works against not one `base` but two. Under Leios in Dijkstra it issues an EB alongside each RB, and that RB either certifies the EB announced by the preceding RB (a `CertRB`) or carries transactions directly (a `TxRB`). Those two outcomes are two different bases the mempool's transactions would be applied on:
-
-- one where the preceding endorsement is **not** being certified, so all mempool transactions are available to forge and announce;
-- one where it **is** being certified, so the transactions of that now-settled EB are already in the ledger and must be excluded.
-
-Which base applies is only decided at forge time, once it is known whether enough votes for the preceding EB have arrived. The Mempool therefore keeps **two ready-to-forge views**, one per base, pre-computed so that neither outcome pays a re-application on the critical path. At forge time the block producer just picks the matching view, selects transactions, and performs the cheap slot-dependent checks (see [cheap ticking](#cheap-ticking)).
-
-For that to hold, forging must stay a cheap *read* of a view and never turn into a fresh computation. Two mechanisms keep it so, each with a concrete form in the `cardano-node`:
-
-- an **optimistic view** keeps forging off the rebase path: the block producer reads the matching ready-to-forge view as it stands, just as any other reader is served from the on-screen buffer, rather than first synchronising it to the very latest base. A tip that arrived moments earlier is picked up on the next block-production opportunity.
-- a **capped forging snapshot** bounds whatever reconciliation is still unavoidable: advancing the chosen view to the forging slot is free while it stays within the `interval` (cheap ticking), and any residual re-application against the base (today `getSnapshotFor` can trigger a full one) is time- and size-bounded, so producing the snapshot cannot stall behind a large re-apply.
-
-Of the two, the cap is the harder guarantee, because it is what bounds the case the optimistic view does not cover. Reconciliation, not the selection of transactions, dominates the cost of producing a block, and a view that is free when it is current but unbounded when it is not still puts seconds into a leader slot. Bounding the expected cost is therefore not sufficient; the bound has to hold precisely when the view must be brought forward, which at Leios Mempool depths is a common enough case to dominate the distribution.
-
-Missing it costs more under Leios than under Praos, where a slow forge costs at most the slot. An endorsement can only be certified by the block succeeding the one that announced it, so the votes it needs must be produced and diffused within a single inter-block interval. A slow forge spends part of that interval before anyone else can begin: the announcement, and the EB data a voter needs in order to validate what it is voting on, are released late by however long the producer took to prepare them. Every voter's window is shortened by that delay, not just the producer's own, so votes arrive later and some arrive too late to count, taking with them the endorsement they would have certified. Forging latency therefore does not merely delay a block, it propagates into the voting round and can amplify into certification failures across the network, which argues for keeping this work off the critical path rather than merely making it faster.
-
-> [!WARNING]
+> TODO: remove? Alternatives considered:
 >
-> TODO: This work grows with transaction *size* as well as with their number, so a bound expressed purely in transaction count would not constrain it. The bound presumably wants to be in terms of the ledger work implied by a view, though what the right measure is remains open.
-
+> - **Checking validity ranges at forge time.** Re-application cannot be localised to the transactions that expired: removing one from the middle of the sequence can invalidate any later one, through the UTxO set or certificates, governance actions, reference scripts and withdrawals, so everything after it must be re-applied. On mainnet, [about 0.6% of transactions are included with 100 slots or less of headroom](https://kleioscan.com/#/mainnet/analytics/validity), on the order of 0.1% per block's advance. The probability that none of `n` transactions expires, $(1-p)^{n}$, is around 30% at a thousand and vanishes at Leios depths. This also needs each transaction's validity range.
+> - **Admitting only transactions valid across a window.** A Mempool-wide invariant would make ticking within the window free, but it refuses transactions, and must drop still-valid ones that age into the window. The window would need network-wide agreement to avoid fragmenting propagation, with no protocol parameter to derive it from.
+> - **Bucketing by validity.** Keeping short-lived transactions in a small bucket after a large long-lived one reorders them. To keep first-come-first-served and prevent front-running, admitting into the large bucket must re-apply the small one each time.
 
 > [!WARNING]
 >
@@ -659,7 +670,7 @@ The existing block production thread must be updated to generate an EB at the sa
 
 For the block production thread to determine which transactions from a mempool snapshot can go into an RB, which overflow into an EB and how many can fit into the EB, a new capacity measure analogous to the existing `blockCapacityTxMeasure` will be needed for EBs (**NEW-LeiosEbCapacityMeasure**). The EB capacity measure must incorporate the new EB-specific block limit [protocol parameters](#new-protocol-parameters) from the ledger state, much like the existing Praos block capacity is also determined by protocol parameters.
 
-Furthermore, the existing `forgeBlock` method and/or the `BlockForging` interface must be extended (**UPD-LeiosForgeBlock**) to optionally produce an EB for a given block type (`blk`). The transactions to include are prepared by the Mempool ahead of time, see [ready-to-forge views](#ready-to-forge-views).
+Furthermore, the existing `forgeBlock` method and/or the `BlockForging` interface must be extended (**UPD-LeiosForgeBlock**) to optionally produce an EB for a given block type (`blk`). The transactions to include are prepared by the Mempool ahead of time, see [prepared forging](#prepared-forging).
 
 > [!WARNING]
 >
