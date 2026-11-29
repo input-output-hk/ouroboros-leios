@@ -5,6 +5,62 @@ We are using the ouroboros-leios repository to cut releases on preliminary versi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 As a minor extension, we may also keep `UNRELEASED` changes on top of it.
 
+## rc-2026w48 - 2026-11-29
+
+First node built from `main`, with the Leios work in review there, instead of `leios-prototype`. In fact, it is built in a compatible way from the namesake `leios-main-compat` branch. This is only temporary to have these nodes join the Musashi Dojo next to prototype nodes, before a proper respin with more rigorous checks.
+
+> [!IMPORTANT]
+>
+> **Resync from genesis.** The ledger and the LeiosDB changed. Remove the database directory before starting this version.
+>
+> Prototype nodes of rc-2026w47 and this node can talk to each other. We saw several peers use other builds that may negotiate the same `NodeToNodeV_16` and still fail to decode each other's Leios messages, which ends their connection.
+
+- Built from the Leios stack in review on `ouroboros-consensus` main ([#2515](https://github.com/IntersectMBO/ouroboros-consensus/pull/2515), [#2523](https://github.com/IntersectMBO/ouroboros-consensus/pull/2523), [#2529](https://github.com/IntersectMBO/ouroboros-consensus/pull/2529), [#2557](https://github.com/IntersectMBO/ouroboros-consensus/pull/2557), [#2558](https://github.com/IntersectMBO/ouroboros-consensus/pull/2558)), plus the prototype's wire and certificate formats on [leios-main-compat](https://github.com/IntersectMBO/ouroboros-consensus/tree/leios-main-compat)
+- Block producers prepare their block ahead of a slot they lead [#2558](https://github.com/IntersectMBO/ouroboros-consensus/pull/2558)
+  - On our 12-node devnet, forging took 37 ms at the median (the prototype takes 5–90 ms), and the devnet sustained 307 tx/s with three slots of lead.
+- A block that certifies an endorser block also announces one
+- A pool votes with several BLS keys, to keep voting across a key rotation [#2529](https://github.com/IntersectMBO/ouroboros-consensus/pull/2529)
+- Egress scheduling across peers, still experimental [network](https://github.com/IntersectMBO/ouroboros-network/tree/karknu/leios.main)
+- Adaptive endorsements, still experimental and off by default [consensus](https://github.com/IntersectMBO/ouroboros-consensus/tree/ch1bo/leios-adaptive-endorsements)
+- `cardano-cli` from this release is needed to read this node's protocol state, for example for leadership schedules
+
+### Configuration compared to the prototype
+
+- New `PreparedForgingLeadSlots`: how many slots ahead to prepare a block, `1` by default, `0` turns it off. Producers of full endorser blocks may want more.
+- `LeiosDbConfig` is ignored: the LeiosDB is always SQLite, as `leios.vol.db` and `leios.imm.db` in the database directory.
+- `LeiosMinOfferLead` is ignored: this node has no such limit.
+- `EgressBudgetMbps` and `EgressPollInterval` work as on the prototype: `250` by default, `0` turns scheduling off.
+- `LeiosAdaptiveEndorsements` works as on the prototype, with `Enabled`, `Decrease`, `Increase` and `MinScale`:
+  ```yaml
+  LeiosAdaptiveEndorsements:
+    Enabled: true
+  ```
+- `--shelley-bls-key` takes a file with one text envelope or a JSON array of them. Bulk credentials take the keys as a fourth entry.
+- At startup the node warns about `unrecognised configuration key(s)` for the Leios keys. That check does not know them; only `LeiosDbConfig` and `LeiosMinOfferLead` really are ignored.
+- The Dijkstra protocol parameter update in `cardano-cli` takes `--ref-inputs-cost-per-multi-asset-byte`, which replaces `--ref-inputs-cost-per-multi-asset-policy`.
+
+### Traces compared to the prototype
+
+All Leios events are structured. Nothing is written to stderr any more, and the prototype's free-form `Msg` events are gone.
+
+- `Consensus.LeiosKernel`
+  - Unchanged: `BlockForged`, `BlockAnnounced`, `BlockCertified`, `BlockAcquired`, `BlockTxsAcquired`, `EbValidated`, `Voted`, `NotVoted`, `Certified`, `AdaptiveEb`, `BodyHits`, `Db`, `Db.WriteAbandoned`.
+  - `Voted` and `Certified` name the slot of the endorser block. `AdaptiveEb` no longer reports the stake that voted.
+  - At `Info` instead of `Debug`: `FetchBodyArrival`, `FetchTxsArrival` and `Db.WriteJobDone`.
+  - New: `QuorumMissed`, `AggregationFailed` (`Warning`), `Db.WriterQueueFull`, and at `Debug` `VoteAwaitingWindow` and `FetchTimings`, the stages of storing a fetched endorser block.
+  - Gone: `BlockStored`, `BlockPointMissing`, `VoteScheduled`, `CertifiedAndAnnounced`, `AnnouncementAccepted`, `FetchDecision`, `FreshBytes`, `DbException`, `Db.Copied`, `Db.Evicted`, `Db.SweepError`, `Db.CopyError`, `Db.FillsRejected`.
+- `Consensus.LeiosPeer` replaces the prototype's `Msg`, `Announcement` and `DbException` with events that name the peer
+  - `BlockServed` and `BlockTxsServed` with their sizes, `VoteTooLate`.
+  - `InvalidRequest` and `DbFailure` at `Warning`.
+  - At `Debug`: `BlockRequested`, `BlockTxsRequested` and `VoteAcquired`, which was under `Consensus.LeiosKernel`.
+- `Forge.Loop` adds `ForgePrepared`, `ForgePreparedPartial` and `ForgeUnprepared`, saying whether a block was prepared in time.
+- `LeiosNotify.Remote` and `LeiosFetch.Remote` are unchanged. Vote messages dominate the log at `Debug`, so silence them unless needed:
+  ```json
+  "LeiosNotify.Remote.Receive.Votes": { "severity": "Silence" },
+  "LeiosNotify.Remote.Send.Votes": { "severity": "Silence" }
+  ```
+- A fetched block's trace no longer lists its transaction ids [cardano-node](https://github.com/IntersectMBO/cardano-node/tree/ch1bo/trace-no-block-txids)
+
 ## rc-2026w47 - 2026-11-20
 
 Hotfix to mitigate vote storms, but also improves reactivity of the fetch loop. Both should lead to lower diffusion times and highe resiliency.
