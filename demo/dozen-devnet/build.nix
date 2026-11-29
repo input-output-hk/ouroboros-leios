@@ -26,6 +26,9 @@
           # Patched cardano-node and matching CLI.
           inputs'.cardano-node-leios.packages.cardano-node
           inputs'.cardano-node-leios.packages.cardano-cli
+          # Push-based N2C load generator, and its observer of a mempool.
+          inputs'.cardano-node-leios-prototype.packages.tx-firehose
+          inputs'.cardano-node-leios-prototype.packages.mempool-monitor
           # Eventlog analysis, for forge-loop investigations. Arm a node with
           # NODE_RTS="-l"; the vanilla RTS is enough, no profiling build.
           #

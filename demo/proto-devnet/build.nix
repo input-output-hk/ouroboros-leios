@@ -25,6 +25,9 @@
           # Patched cardano-node and matching CLI.
           inputs'.cardano-node-leios.packages.cardano-node
           inputs'.cardano-node-leios.packages.cardano-cli
+          # Push-based N2C load generator, and its observer of a mempool.
+          inputs'.cardano-node-leios-prototype.packages.tx-firehose
+          inputs'.cardano-node-leios-prototype.packages.mempool-monitor
         ];
         # To easily interact with node1 on the devnet from within the demo dir
         CARDANO_NODE_NETWORK_ID = 164;
