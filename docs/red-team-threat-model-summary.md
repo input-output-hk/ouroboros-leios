@@ -146,8 +146,8 @@ validation gaps.
 | [T15](#t15-forge-certificate-without-quorum) | Forge certificate without quorum | final | Negative | Tested one-key/full-committee forgery rejected |
 | [T16](#t16-omit-targeted-transactions-from-rb-and-eb) | Omit targeted transactions from RB and EB | ? | — | Scope and feasibility pending |
 | [T17](#t17-reorder-transactions-in-eb) | Reorder transactions in EB | final | Negative | Reordering signed txs does not add to MEV|
-| [T18](#t18-insert-or-replace-transactions-in-eb) | Insert or replace transactions in EB | in progress | — | No completed economic or implementation result |
-| [T19](#t19-omit-available-eb-certificate-and-fill-rb-with-own-transactions) | Omit available EB certificate and fill RB with own transactions (extractive or defensive) | in progress | — | Narrow historical mechanism test; economic scenario unvalidated |
+| [T18](#t18-insert-or-replace-transactions-in-eb) | Insert or replace transactions in EB | partial | Negative | Instrument verified, but MEV threat not worse than Praos |
+| [T19](#t19-omit-available-eb-certificate-and-fill-rb-with-own-transactions) | Omit available EB certificate and fill RB with own transactions (extractive or defensive) | final | Negative | Narrow historical mechanism test; economic scenario unvalidated |
 | [T20](#t20-withhold-announced-eb-or-endorsed-transactions) | Withhold announced EB or endorsed transactions | prelim | Negative | Retry mitigation supported in Rust cluster; Haskell validation pending |
 | [T21](#t21-selectively-withhold-data-from-voting-committee) | Selectively withhold data from voting committee | TODO | — | Harness and plans; no completed result |
 | [T22](#t22-selectively-withhold-data-from-most-honest-nodes) | Selectively withhold data from most honest nodes | in progress | — | Mechanism described; timing and mitigation validation pending |
@@ -523,9 +523,12 @@ ledger constraints and application economics.
 user loss and producer gain, including conflicts that prevent both transactions
 from succeeding.
 
-**Assessment.** In progress; conclusions remain pending. The availability of
-transaction-injection tools does not establish an economic or implementation
-result. Source: [threat model](threat-model.md).
+**Assessments.**
+* Red Team Successfully placed attacker transactions before targeted
+victim transactions; however this does not establish an economic MEV vulnerability.
+Actual MEV vectors require real funds and market dynamics. However, the risk is no
+stronger than already exists on Praos.
+Source: [threat model](threat-model.md).
 
 ### T19: Omit available EB certificate and fill RB with own transactions
 
@@ -551,10 +554,10 @@ stake points describe that experiment, not universal protocol bounds.
 certificates, attach incentives to inclusion, and publish omission statistics.
 Test targeted producer choices with realistic application value and timing.
 
-**Assessment.** In progress; conclusions about the broader threat remain
-pending. The negative historical mechanism experiment does not validate
-incentive compatibility or the proposed mitigations. Source: [threat
-model](threat-model.md).
+**Assessment.** Final. *MEV verdict:* the ordering mechanism was demonstrated;
+value extraction was not measured. The negative historical mechanism experiment
+does not validate incentive compatibility or the proposed mitigations. Source:
+[threat model](threat-model.md).
 
 ### T20: Withhold announced EB or endorsed transactions
 
