@@ -127,6 +127,13 @@ The table summarizes assessment status, risk, and evidence for each threat. The
 individual assessments describe the findings, tested conditions, and remaining
 validation gaps.
 
+| Positive Risk Rating | Meaning |
+|---|---|
+| +   | may affect 20% of throughput/performance -> network stable, but slower; or grants minor exploit |
+| ++  | may affect 50% of throughput/performance -> network unstable, security maintained; or grants exploit |
+| +++ | may affect 100% of throughput/performance -> network unstable, security comprimised; or grants serious exploit |
+
+
 | Threat # | Threat summary | Status | Risk | Evidence assessment |
 |---|---|---|---|---|
 | [T1](#t1-any-threat-to-praos) | Any threat to Praos | out of scope | — | No independent Praos assessment |
@@ -146,8 +153,8 @@ validation gaps.
 | [T15](#t15-forge-certificate-without-quorum) | Forge certificate without quorum | final | Negative | Tested one-key/full-committee forgery rejected |
 | [T16](#t16-omit-targeted-transactions-from-rb-and-eb) | Omit targeted transactions from RB and EB | out of scope| — | Lower throughput or invalid block, but only for one given slot won by adversarial node|
 | [T17](#t17-reorder-transactions-in-eb) | Reorder transactions in EB | final | Negative | Reordering signed txs does not add to MEV|
-| [T18](#t18-insert-or-replace-transactions-in-eb) | Insert or replace transactions in EB | final | Positive | Local network demonstrated insertion before a selected transaction in a certified EB; replacement and economic gain/loss untested |
-| [T19](#t19-omit-available-eb-certificate-and-fill-rb-with-own-transactions) | Omit available EB certificate and fill RB with own transactions (extractive or defensive) | final | Positive | Local network established certificate omission and chosen attacker-before-victim order on three Haskell chains; financial impact unmeasured |
+| [T18](#t18-insert-or-replace-transactions-in-eb) | Insert or replace transactions in EB | final | Positive: ++ | Local network demonstrated insertion before a selected transaction in a certified EB; replacement and economic gain/loss untested |
+| [T19](#t19-omit-available-eb-certificate-and-fill-rb-with-own-transactions) | Omit available EB certificate and fill RB with own transactions (extractive or defensive) | final | Positive: ++ | Local network established certificate omission and chosen attacker-before-victim order on three Haskell chains; financial impact unmeasured |
 | [T20](#t20-withhold-announced-eb-or-endorsed-transactions) | Withhold announced EB or endorsed transactions | prelim | Negative | Retry mitigation supported in Rust cluster; Haskell validation pending |
 | [T21](#t21-selectively-withhold-data-from-voting-committee) | Selectively withhold data from voting committee | final | Positive: ++ | Several other attacks can be used as "attack vectors" to disrupt Leios protocols and reduce performance |
 | [T22](#t22-selectively-withhold-data-from-most-honest-nodes) | Selectively withhold data from most honest nodes | in progress | — | Mechanism described; timing and mitigation validation pending |
