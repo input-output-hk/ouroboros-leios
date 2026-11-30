@@ -23,7 +23,7 @@ First node built from `main`, with the Leios work in review there, instead of `l
 - Egress scheduling across peers, still experimental [network](https://github.com/IntersectMBO/ouroboros-network/tree/karknu/leios.main)
 - Adaptive endorsements, still experimental and off by default [consensus](https://github.com/IntersectMBO/ouroboros-consensus/tree/ch1bo/leios-adaptive-endorsements)
 - `cardano-cli` from this release is needed to read this node's protocol state, for example for leadership schedules
-- The release no longer ships `tx-firehose` and `mempool-monitor`, which only build on the prototype
+- `tx-firehose` and `mempool-monitor` are still built from `leios-prototype`
 
 ### Configuration compared to the prototype
 
@@ -45,15 +45,14 @@ First node built from `main`, with the Leios work in review there, instead of `l
 All Leios events are structured. Nothing is written to stderr any more, and the prototype's free-form `Msg` events are gone.
 
 - `Consensus.LeiosKernel`
-  - Unchanged: `BlockForged`, `BlockAnnounced`, `BlockCertified`, `BlockAcquired`, `BlockTxsAcquired`, `EbValidated`, `Voted`, `NotVoted`, `Certified`, `AdaptiveEb`, `BodyHits`, `Db`, `Db.WriteAbandoned`.
+  - Unchanged: `BlockForged`, `BlockAnnounced`, `BlockCertified`, `BlockAcquired`, `BlockTxsAcquired`, `EbValidated`, `Voted`, `NotVoted`, `Certified`, `AdaptiveEb`, `BodyHits`, `Db`, `Db.WriteAbandoned`, and at `Debug` `FetchBodyArrival`, `FetchTxsArrival` and `Db.WriteJobDone`.
   - `Voted` and `Certified` name the slot of the endorser block. `AdaptiveEb` no longer reports the stake that voted.
-  - At `Info` instead of `Debug`: `FetchBodyArrival`, `FetchTxsArrival` and `Db.WriteJobDone`.
   - New: `QuorumMissed`, `AggregationFailed` (`Warning`), `Db.WriterQueueFull`, and at `Debug` `VoteAwaitingWindow` and `FetchTimings`, the stages of storing a fetched endorser block.
   - Gone: `BlockStored`, `BlockPointMissing`, `VoteScheduled`, `CertifiedAndAnnounced`, `AnnouncementAccepted`, `FetchDecision`, `FreshBytes`, `DbException`, `Db.Copied`, `Db.Evicted`, `Db.SweepError`, `Db.CopyError`, `Db.FillsRejected`.
 - `Consensus.LeiosPeer` replaces the prototype's `Msg`, `Announcement` and `DbException` with events that name the peer
   - `BlockServed` and `BlockTxsServed` with their sizes, `VoteTooLate`.
   - `InvalidRequest` and `DbFailure` at `Warning`.
-  - At `Debug`: `BlockRequested`, `BlockTxsRequested` and `VoteAcquired`, which was under `Consensus.LeiosKernel`.
+  - At `Debug`: `BlockRequested`, `BlockTxsRequested` and `VoteAcquired`, which was under `Consensus.LeiosKernel` and now adds the vote's `weight` and the `tally` for its announcement.
 - `Forge.Loop` adds `ForgePrepared`, `ForgePreparedPartial` and `ForgeUnprepared`, saying whether a block was prepared in time.
 - `LeiosNotify.Remote` and `LeiosFetch.Remote` are unchanged. Vote messages dominate the log at `Debug`, so silence them unless needed:
   ```json
@@ -61,6 +60,7 @@ All Leios events are structured. Nothing is written to stderr any more, and the 
   "LeiosNotify.Remote.Send.Votes": { "severity": "Silence" }
   ```
 - A fetched block's trace no longer lists its transaction ids [cardano-node](https://github.com/IntersectMBO/cardano-node/tree/ch1bo/trace-no-block-txids)
+- Metrics keep the prototype's names: `leiosFetch{Body,Txs}{Good,Extra,Evicted,Invalid}Bytes` and `leiosDb{Volatile,Immutable,Copied,Evicted}Ebs`, `leiosDbWalBytes`, `leiosDbWritesAbandoned`. Gone: `leiosFreshBytes`, `leiosDbCopyErrors`, `leiosDbSweepErrors`, `leiosDbFillsRejected`.
 
 ## rc-2026w47 - 2026-11-20
 
