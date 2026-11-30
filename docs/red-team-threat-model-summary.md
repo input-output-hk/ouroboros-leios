@@ -533,10 +533,10 @@ for example with batch auctions at a uniform clearing price and strict
 slippage limits. These measures limit the value available from inserting an
 attacker transaction ahead of a user transaction.
 
-**Assessments.** Final and positive for the tested local ordering mechanism.
-The self-transfer transactions do not establish financial gain or loss. The
-throughput cost, testnet behavior, and proposed mitigations remain unmeasured.
-Source: [threat model](threat-model.md).
+**Assessment.** Final and positive for the tested insertion mechanism on a
+local proto-devnet. Estimating financial loss is outside the scope of this
+mechanism test; replacement and testnet behavior remain untested. Source:
+[threat model](threat-model.md).
 
 ### T19: Omit available EB certificate and fill RB with own transactions
 

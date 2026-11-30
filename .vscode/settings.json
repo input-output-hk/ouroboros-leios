@@ -4,5 +4,6 @@
     "source.organizeImports": "explicit",
   },
   "editor.formatOnSave": true,
-  "haskell.formattingProvider": "fourmolu"
+  "haskell.formattingProvider": "fourmolu",
+  "git.ignoreLimitWarning": true
 }
