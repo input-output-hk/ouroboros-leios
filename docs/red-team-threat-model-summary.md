@@ -290,10 +290,10 @@ Introduce penalties for omitting certified blocks and for refusing to produce
 EBs. For example, this can be a statistical measure --- when a node has 
 disproportionally low participation in Leios protocol.
 
-**Positive risk rating.** Potentially this attack may be performed by malicious owner
+**Risk rating.** Potentially this attack may be performed by malicious owner
 of 25% stake, thus giving 50% drop in performance. Also, this attack is profitable
 and can be conducted without effort for a prolonged period of time, so positive
-attack risk rating is "++".
+attack risk rating is "Positive: ++".
 
 **Assessment.** An isolated omission does not threaten consensus and have little 
 effect at low demand. The throughput cost of sustained omission, and whether 
@@ -641,7 +641,7 @@ in many ways, so we research different underlying "attack vectors": T20, T24, T2
 Leios protocol (so that systemic non-voting would be prohibitevly expensive).
 Fix particular vectors for the attack.
 
-**Positive risk rating** The worst attack vector risk rating is "+", so this 
+**Risk rating** The worst attack vector risk rating is "Positive: +", so this 
 attack has the same rating. The list of possible attack vectors is not exaustive, 
 so it can increase along with positive rating.
 
@@ -740,6 +740,10 @@ operations, like pool re-registration: either substantially increase their
 price (proportional to computation effort), or optimize their performance, 
 or limit them in some way (for example, one re-registration for a pool per epoch).
 
+**Risk rating** Re-registration attack can achieve levels of 50% 
+throughput loss in peak, but this requires extensive preparations, expensive 
+in terms of computer resources, and the prepared attack is limited in time.
+So, risk rating is "Positive: +".
 
 **Assessment.** Final for the tested proto-devnet scope. Node-to-node duplicate
 handling is mitigated; local resubmission causes bounded, non-amplifying
@@ -899,10 +903,10 @@ single-spend behavior. Repeat transaction flood later, with bigger scale of
 the attack to: (a) make sure that mempool fragmentation and performance disruption 
 remain limited, and (b) to better understand tx throughput reduction.
 
-**Positive risk rating** Re-registration attack can achieve levels of 50% 
-throughput loss in peak, but this requires extensive preparations, expensive 
-in terms of computer resources, and cannot be done for a long time. So, risk
-rating is "+".
+**Risk rating** Tx flood attack can achieve levels of 50% throughput loss 
+in peak, but this requires extensive preparations, expensive in terms of 
+computer resources, and the prepared attack is limited in time.
+So, risk rating is "Positive: +".
 
 **Assessment.** Final report for the experimentation. Complete regional
 isolation temporarily stalled certification and caused substantial transaction
