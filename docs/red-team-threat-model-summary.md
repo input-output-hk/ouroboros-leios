@@ -137,7 +137,7 @@ validation gaps.
 | [T6](#t6-vote-equivocation) | Vote equivocation | TODO | — | Feasibility and scope unresolved |
 | [T7](#t7-double-voting) | Double voting | TODO | — | No completed Haskell result |
 | [T8](#t8-bls-key-compromise) | BLS key compromise | out of scope | — | Key theft and recovery not assessed |
-| [T9](#t9-decline-to-create-eb) | Decline to create EB | final | Negative | Covered by T23, T11 etc, declining EB means slot is lost |
+| [T9](#t9-decline-to-create-eb) | Decline to create EB | prelim | Positive | This attack can create bigger-than-stake performance impact, if combined with T19 |
 | [T10](#t10-decline-to-vote) | Decline to vote | final | Negative | Praos continued during observed certification loss; incentives unvalidated |
 | [T11](#t11-create-invalid-eb) | Create invalid EB | final | Negative | w43 campaign rejected all tested variants with no crash; w34 crash not reproduced; crypto-stage EB, non-empty size lie, and sustained flood untested |
 | [T12](#t12-create-invalid-vote) | Create invalid vote | TODO | — | Historical unknown-target vote retention; full assessment pending |
@@ -149,16 +149,16 @@ validation gaps.
 | [T18](#t18-insert-or-replace-transactions-in-eb) | Insert or replace transactions in EB | final | Positive | Local network demonstrated insertion before a selected transaction in a certified EB; replacement and economic gain/loss untested |
 | [T19](#t19-omit-available-eb-certificate-and-fill-rb-with-own-transactions) | Omit available EB certificate and fill RB with own transactions (extractive or defensive) | final | Positive | Local network established certificate omission and chosen attacker-before-victim order on three Haskell chains; financial impact unmeasured |
 | [T20](#t20-withhold-announced-eb-or-endorsed-transactions) | Withhold announced EB or endorsed transactions | prelim | Negative | Retry mitigation supported in Rust cluster; Haskell validation pending |
-| [T21](#t21-selectively-withhold-data-from-voting-committee) | Selectively withhold data from voting committee | TODO | — | Harness and plans; no completed result |
+| [T21](#t21-selectively-withhold-data-from-voting-committee) | Selectively withhold data from voting committee | final | Positive | Several other attacks can be used as "attack vectors" to disrupt Leios protocols and reduce performance |
 | [T22](#t22-selectively-withhold-data-from-most-honest-nodes) | Selectively withhold data from most honest nodes | in progress | — | Mechanism described; timing and mitigation validation pending |
 | [T23](#t23-withhold-then-release-large-number-of-ebs) | Withhold then release large number of EBs | prelim | Negative | No measured harm at tested scale; sustained congestion untested |
-| [T24](#t24-submit-duplicate-transactions) | Submit duplicate transactions | final | Negative | Node-to-node deduplication mitigated; local resubmission costs one bounded validation per duplicate with no amplification; privileged position and remote services untested |
+| [T24](#t24-submit-duplicate-transactions) | Submit duplicate transactions | final | Positive | Node-to-node deduplication mitigated; local resubmission costs one bounded validation per duplicate with no amplification; privileged position and remote services untested; duplicate computation-heavy transactions (BLS re-registration) still open. |
 | [T25](#t25-submit-invalid-transactions) | Submit invalid transactions | prelim | Negative | No isolated real-node result established |
 | [T26](#t26-submit-conflicting-transactions) | Submit conflicting transactions | in progress | — | Simulator inference; Haskell validation and resource cost pending |
 | [T27](#t27-mempool-partitioning-via-network-control) | Mempool partitioning via network control | final | Positive | Recoverable certification disruption and substantial transaction delay in simulation and Musashi tx-flood experiments; real-implementation partition validation pending |
 | [T28](#t28-honeypot-contract-creating-transaction-races) | Honeypot contract creating transaction races | out of scope | — | Application economics not assessed |
 | [T29](#t29-exploit-implementation-differences-between-node-versions) | Exploit implementation differences between node versions | out of scope | — | Adversarial mixed-version behavior not assessed |
-| [T30](#t30-coordinate-governance-attacks-to-prevent-hard-fork) | Coordinate governance attacks to prevent hard fork | out of scope | — | Governance mitigations not assessed |
+| [T30](#t30-coordinate-governance-attacks-to-prevent-hard-fork) | Coordinate governance attacks to prevent hard fork | final | Negative | Theoretical analysis, actual hard fork code was not tested |
 | [T31](#t31-honest-demand-exceeds-spo-storage-capabilities) | Honest demand exceeds SPO storage capabilities | out of scope | — | Long-term storage sustainability not assessed |
 | [T32](#t32-silently-accumulate-bls-keys-to-forge-certificate) | Silently accumulate BLS keys to forge certificate | out of scope | — | Adaptive security and rotation effectiveness unresolved |
 | [T33](#t33-silently-accumulate-vrf-keys-for-eligibility) | Silently accumulate VRF keys for eligibility | out of scope | — | Adaptive security and rotation effectiveness unvalidated |
@@ -264,14 +264,21 @@ establish resistance to theft of genuine keys. Source: [threat model](threat-mod
 
 **Description.** An eligible producer omits an EB, reducing the additional
 throughput available from Leios. Repeated omissions can reduce Leios throughput
-under load, but this is limited by the VRF slot leader lottery.
+under load. 
+
+**Evidence (theoretic).** Despite the attack is limited by the VRF slot leader 
+lottery, the impact can be twice of the node stake, if this attack is combined
+with [T19](#t19-omit-available-eb-certificate-and-fill-rb-with-own-transactions).
 
 **Recommendation.** Monitor omitted EB blocks and the frequency of that happening.
+Introduce penalties for omitting certified blocks and for refusing to produce
+EBs. For example, this can be a statistical measure --- when a node has 
+disproportionally low participation in Leios protocol.
 
 **Assessment.** An isolated omission does not threaten consensus and have little 
 effect at low demand. The throughput cost of sustained omission, and whether 
-rewards discourage it, remain unmeasured. The existing results support a limited 
-safety expectation.
+rewards discourage it, remain unmeasured. The experimentation for actual impact
+of combined attack is yet to be performed.
 
 ### T10: Decline to vote
 
@@ -589,18 +596,39 @@ modeled environment; real-node validation and throughput bounds remain open.
 ### T21: Selectively withhold data from voting committee
 
 **Description.** Controlling delivery to selected voters can prevent certification
-without withholding data from everyone. The proposed experiment places adversarial
-relays at network bridges to withhold data from a chosen voting-weight subset,
-then checks whether alternate paths restore delivery before voting closes.
-Unlike T22, the intended outcome is to deny certification.
+without withholding data from everyone. The attack can be implemented by multiple
+"attack vectors": T10, T24, T27 to name a few. If the attacking party has enough
+stake, it can succeed.
 
-**Recommendation.** Vary targeted voting weight and connection diversity, confirm
-attack delivery and a healthy baseline, and measure whether alternate sources
-restore data before the deadline. Validate the model's redundant-connectivity
-and monitoring mitigations.
+1. [T10](#t10-decline-to-vote) --- there is always a percentage of nodes, which
+   are on maintenance, turned off, misconfigured. Technically they are already
+   adversarial, so a malicious party needs much less stake than 25% to harm or
+   stop Leios blocks certification.
 
-**Assessment.** Pending analysis. The proposed defenses have not been validated
-against selective delivery to voting committee members.
+2. [T20](#t20-withhold-announced-eb-or-endorsed-transactions) --- this is the 
+   original mechanism, that is considered as the main vehicle for the attack. 
+   However, violations of the formal security requirements do not easily convert 
+   into macroscopic changes in EB certification rate and throughput. Current Red 
+   team instruments don't see disproportional effect of the attack (that is, 
+   impact is proportional to stake of the adversarial nodes).
+
+3. [T24](#t24-submit-duplicate-transactions) and other similar tx-flood attacks,
+   when excessive load on EB verification may prevent some nodes from voting for
+   EBs. This attack vector achieves its target, the experimentation shows 
+   increasing EB non-certification rate (from 6% to 24%), and reducing throughput 
+   (2-3 times drop).
+
+4. [T27](#t27-mempool-partitioning-via-network-control) in tx-flood variant --- 
+   create disproportional load, leading to mempool fragmentation, and therefore to
+   reduced EB certification: 2-3% drop in votes, increase in EB non-certification.
+
+**Recommendation.** Introduce performance metrics for proper participation in
+Leios protocol (so that systemic non-voting would be prohibitevly expensive).
+Fix particular vectors for the attack.
+
+**Assessment.** Not researched as a separate issue. There remains a gap between
+lower-level parameters research (EB arrival and votes delays measurement) and
+macroscopic effects like reduced throughput, which should be assessed.
 
 ### T22: Selectively withhold data from most honest nodes
 
