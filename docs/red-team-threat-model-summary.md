@@ -139,15 +139,15 @@ validation gaps.
 | [T8](#t8-bls-key-compromise) | BLS key compromise | out of scope | — | Key theft and recovery not assessed |
 | [T9](#t9-decline-to-create-eb) | Decline to create EB | final | Negative | Covered by T23, T11 etc, declining EB means slot is lost |
 | [T10](#t10-decline-to-vote) | Decline to vote | final | Negative | Praos continued during observed certification loss; incentives unvalidated |
-| [T11](#t11-create-invalid-eb) | Create invalid EB | prelim | Negative | w43 campaign rejected all tested variants with no crash; w34 crash not reproduced; crypto-stage EB, non-empty size lie, and sustained flood untested |
+| [T11](#t11-create-invalid-eb) | Create invalid EB | final | Negative | w43 campaign rejected all tested variants with no crash; w34 crash not reproduced; crypto-stage EB, non-empty size lie, and sustained flood untested |
 | [T12](#t12-create-invalid-vote) | Create invalid vote | TODO | — | Historical unknown-target vote retention; full assessment pending |
 | [T13](#t13-reference-invalid-transactions-in-eb) | Reference invalid transactions in EB | prelim | Positive | w34 committee-node crash via certified EB; upstream fix identified, not re-verified on w43 |
 | [T14](#t14-include-invalid-certificate-in-rb) | Include invalid certificate in RB | in progress | — | Delivered variants rejected; coverage incomplete and resource cost unquantified |
 | [T15](#t15-forge-certificate-without-quorum) | Forge certificate without quorum | final | Negative | Tested one-key/full-committee forgery rejected |
 | [T16](#t16-omit-targeted-transactions-from-rb-and-eb) | Omit targeted transactions from RB and EB | out of scope| — | Lower throughput or invalid block, but only for one given slot won by adversarial node|
 | [T17](#t17-reorder-transactions-in-eb) | Reorder transactions in EB | final | Negative | Reordering signed txs does not add to MEV|
-| [T18](#t18-insert-or-replace-transactions-in-eb) | Insert or replace transactions in EB | final | Positive | Local proto-devnet demonstrated insertion before a selected transaction in a certified EB; replacement and economic gain/loss untested |
-| [T19](#t19-omit-available-eb-certificate-and-fill-rb-with-own-transactions) | Omit available EB certificate and fill RB with own transactions (extractive or defensive) | final | Positive | Local proto-devnet established certificate omission and chosen attacker-before-victim order on three Haskell chains; financial impact unmeasured |
+| [T18](#t18-insert-or-replace-transactions-in-eb) | Insert or replace transactions in EB | final | Positive | Local network demonstrated insertion before a selected transaction in a certified EB; replacement and economic gain/loss untested |
+| [T19](#t19-omit-available-eb-certificate-and-fill-rb-with-own-transactions) | Omit available EB certificate and fill RB with own transactions (extractive or defensive) | final | Positive | Local network established certificate omission and chosen attacker-before-victim order on three Haskell chains; financial impact unmeasured |
 | [T20](#t20-withhold-announced-eb-or-endorsed-transactions) | Withhold announced EB or endorsed transactions | prelim | Negative | Retry mitigation supported in Rust cluster; Haskell validation pending |
 | [T21](#t21-selectively-withhold-data-from-voting-committee) | Selectively withhold data from voting committee | TODO | — | Harness and plans; no completed result |
 | [T22](#t22-selectively-withhold-data-from-most-honest-nodes) | Selectively withhold data from most honest nodes | in progress | — | Mechanism described; timing and mitigation validation pending |
