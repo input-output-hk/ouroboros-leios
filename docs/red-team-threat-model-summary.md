@@ -719,7 +719,7 @@ require isolated real-node validation.
 
 **Description.** When different transactions spend the same input, 
 additional resources should be spent on conflict resolution, even if
-most of the transactions will be eventually dropped as double-spending. 
+most of the transactions are eventually dropped as double-spending. 
 The attack is similar to other tx flood attacks, but it may be cheaper
 and may exploit hidden bugs in mempool and ledger implementation.
 
