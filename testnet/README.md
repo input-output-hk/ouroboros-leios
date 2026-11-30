@@ -116,18 +116,18 @@ XRAY=0 ./run.sh
 
 ## Trace events to watch
 
-The pinned `config.json` sets `Consensus.LeiosKernel`,
-`Consensus.LeiosPeer`, `LeiosFetch.Remote`, and `LeiosNotify.Remote`
-to `Debug` with no rate limit. Greppable highlights:
+The pinned `config.json` is meant for stake pool operators: it logs
+`Consensus.LeiosKernel` and `Consensus.LeiosPeer` at `Info`, and the
+per-message `LeiosFetch.Remote` and `LeiosNotify.Remote` traces only at
+`Notice`. Set these to `Debug` when debugging; the vote messages then
+dominate the log. Greppable highlights:
 
 - `"kind":"LeiosBlockForged"` / `"kind":"LeiosBlockCertified"` — EB
-  production and certification (only emitted by block producers, but
-  visible as `MsgLeiosBlockOffer` receives here).
+  production and certification (only emitted by block producers).
 - `"kind":"LeiosBlockAcquired"` / `"kind":"LeiosBlockTxsAcquired"` —
   EB body / tx-closure arrived from a peer.
-- `"kind":"CertRBStaged"` / `"kind":"CertRBReleased"` — the CertRB
-  staging area (issue #890) parking a block whose EB closure isn't
-  local yet, and releasing it once the closure arrives.
+- `"kind":"LeiosBlockServed"` / `"kind":"LeiosVoteTooLate"` — what this
+  node served a peer, and votes a peer sent too late.
 
 ## Clean up
 
