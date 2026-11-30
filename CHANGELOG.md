@@ -21,6 +21,8 @@ First node built from `main`, with the Leios work in review there, instead of `l
 - A block that certifies an endorser block also announces one
 - A pool votes with several BLS keys, to keep voting across a key rotation [#2529](https://github.com/IntersectMBO/ouroboros-consensus/pull/2529)
 - Egress scheduling across peers, still experimental [network](https://github.com/IntersectMBO/ouroboros-network/tree/karknu/leios.main)
+  - Its allowance now counts the closures of fresh endorser blocks, not just their blocks and references [consensus](https://github.com/IntersectMBO/ouroboros-consensus/tree/karknu/leios.main)
+- The LeiosTxCache runs its IO-specialised code in the node [#2509](https://github.com/IntersectMBO/ouroboros-consensus/pull/2509)
 - Adaptive endorsements, still experimental and off by default [consensus](https://github.com/IntersectMBO/ouroboros-consensus/tree/ch1bo/leios-adaptive-endorsements)
 - `cardano-cli` from this release is needed to read this node's protocol state, for example for leadership schedules
 - `tx-firehose` and `mempool-monitor` are still built from `leios-prototype`
