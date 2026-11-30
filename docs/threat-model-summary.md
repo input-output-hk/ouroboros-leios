@@ -644,6 +644,11 @@ hold), and local submission, the interface used by wallets and HTTP submission
 services. Duplicates inside an endorser block require producer stake and make
 the EB itself invalid; they are assessed under [T11](#t11-create-invalid-eb).
 
+A special variant of the attack is attack with BLS keys registration duplicate
+requests, since BLS signature verification requiests requires substantial 
+computation effort. Any other computationally-hard request can also be used
+in a similar way.
+
 **Evidence.** Three fresh proto-devnet runs (23 November 2026, w43 Haskell
 nodes) produced identical verdicts, with attacker-side and receiver-side
 evidence recorded for every vector; only repeats made while the transaction was
@@ -660,12 +665,22 @@ trustable local roots of the receiver, a privileged position; the unprivileged
 node-to-node case, repeats within a single reply, remote HTTP submission
 services, and sustained volume were not measured.
 
+Musashi test net run of 6000 transactions (10 Piranha nodes with 600 transactions
+each) shows that this variant of the attack can disrupt the network in a way,
+similar to [T27](#t27-mempool-partitioning-via-network-control) tx flood:
+four-times increase in skipped EBs, more-than-twice drop in throughput,
+as opposed to normal load of the same network. The attack is rather cheap, each
+re-registration takes 0.2 Ada, as compared with fresh registration (500 Ada).
+
 **Recommendation.** Repeat the measurement from an unprivileged network
 position and against remote submission services, and test same-reply repeats and
 sustained volume. A specified follow-on floods duplicate BLS key registrations,
 whose proof-of-possession check spends receiver processor time rather than only
 bandwidth; it has not been run. Rejection of malformed data must not be mistaken
-for successful duplicate handling.
+for successful duplicate handling. Special attention should be paid to slow
+operations, like pool re-registration: either substantially increase their 
+price (proportional to computation effort), or optimize their performance, 
+or limit them in some way (for example, one re-registration for a pool per epoch).
 
 **Assessment.** Final for the tested proto-devnet scope. Node-to-node duplicate
 handling is mitigated; local resubmission causes bounded, non-amplifying
@@ -692,11 +707,20 @@ require isolated real-node validation.
 ### T26: Submit conflicting transactions
 
 **Description.** Different transactions spending the same input can consume work
-even though only one may succeed.
+even though only one may succeed. Similar to other tx flood attacks, but it
+may be cheaper.
 
-**Evidence.** A related [T27](#t27-mempool-partitioning-via-network-control)
-simulation used a 10% conflicting workload with one integer input per transaction
-and no scripts or collateral. It recorded no repeated finalized transaction
+**Evidence.** Experimentation shows that 10 contradicting magazines by 1000
+transactions each do not create enough load to substantially disturb network
+performance (as opposed to flood with 10000 honest transactions, which creates 
+measurable network disruption in [T27](#t27-mempool-partitioning-via-network-control) 
+tx flood attack. The attack is cheaper only in terms of Ada, while computational 
+price (equipment, computing time) remains high. There were no other disruptions 
+mentioned: the network selected exaclty one transaction from all conflicting 
+transactions.
+
+In T27 simulation a 10% conflicting workload was used with one integer input per 
+transaction and no scripts or collateral. It recorded no repeated finalized transaction
 references and inferred single-spend behavior from conflict handling and aggregate
 counters; it did not directly assert that at most one finalized transaction spent
 each input. Its partition lasted from slot 300 to 900, compared with 300 to 700 in
@@ -704,14 +728,13 @@ the conflict-free run, so delay and backlog differences cannot be attributed to
 conflicts alone. This evidence does not validate Haskell ledger semantics or
 bound real rejection cost.
 
-**Recommendation.** Deliver independently valid conflicting transactions to real
-nodes and assert at most one conflicting spend in settled honest history, using
-an explicit settlement criterion. Separately measure eventual inclusion of one
-candidate after recovery under stated load and timing assumptions, alongside
-wasted processing and recovery time.
+**Recommendation.** Separately measure eventual inclusion of one candidate after 
+recovery under stated load and timing assumptions, alongside wasted processing and 
+recovery time. Careful research of attack price (comparing T24, T26 and T27 flood
+attacks; maybe as an assessment of cardano-node release version).
 
-**Assessment.** In progress. Simulator evidence is relevant but a complete
-real-implementation result is pending.
+**Assessment.** Simulator evidence is relevant, network experimentation shows
+general picture. Detailed attack pricing assessment is not done.
 
 ### T27: Mempool partitioning via network control
 
@@ -833,8 +856,28 @@ report. Source: [threat model](threat-model.md).
 
 ### T30: Coordinate governance attacks to prevent hard fork
 
-**Assessment.** Out of scope. Network attack experiments do not validate these
-social and organizational mitigations. Source: [threat model](threat-model.md).
+**Description** Adversarial parties may perform different network interference actions,
+allowing them to disrupt hard fork voting, ratification or enaction.
+
+**Evidence (theoretical).** Despite most of the attack is out of scope for the 
+Red team on pre-release stage (since it requires actual software which is to be 
+performing the hard fork), some theoretical analysis is possible.
+
+Protocol analysis shows that despite general Praos vulnerabilities some 
+special kind of disruption exists due to limited time of hard fork voting.
+
+So, if a party votes close to the deadline, possible interference to the 
+voting process (eclipse attacks, forks) may delay its vote and include it
+into later-than-the-deadline block. This possibility is purely theoretic and
+no particular mechanism was proposed for it to be tested, but the price for 
+hard fork is too high to ignore it.
+
+**Recommendations.** Vote early, so that possible Praos attacks on votes could
+be timely countered. Perform hard fork testing and rehearsals when cardano-node 
+release and alternative nodes releases are finalized.
+
+**Assessment.** Theoretical analysis does not replace real-life experimentation.
+Network attack experiments were not performed.
 
 ### T31: Honest demand exceeds SPO storage capabilities
 
