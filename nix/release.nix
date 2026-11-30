@@ -35,11 +35,6 @@
         lib.optionalAttrs (system == "x86_64-linux") {
           cardano-node-static = muslJobs.cardano-node;
           cardano-cli-static = muslJobs.cardano-cli;
-          # tx-firehose is built from the same leios-prototype input as the
-          # node and CLI, and is consumed by the Antithesis devnet image.
-          tx-firehose-static = muslJobs.tx-firehose;
-          # Its observer, static too so it can go wherever a node socket is.
-          mempool-monitor-static = muslJobs.mempool-monitor;
         }
         //
           lib.optionalAttrs
@@ -117,8 +112,7 @@
                   tar -xzf ${upstream}/*.tar.gz -C work
 
                   rm -rf work/share
-                  # The node, CLI and snapshot converter, plus tx-firehose and its
-                  # mempool-monitor observer for the fragmentation experiment.
+                  # The node, CLI and snapshot converter.
                   # Keep every *.dylib too — on macOS the dylibs live next to
                   # the executables (referenced as @executable_path/libfoo) and
                   # are shared across release bins, so we keep them all rather
@@ -126,7 +120,6 @@
                   # nothing.
                   find work/bin -mindepth 1 -maxdepth 1 \
                     ! -name cardano-node ! -name cardano-cli \
-                    ! -name tx-firehose ! -name mempool-monitor \
                     ! -name snapshot-converter \
                     ! -name '*.dylib' \
                     -exec rm {} +

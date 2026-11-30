@@ -23,13 +23,9 @@
           pkgs.yq
           pkgs.envsubst
           pkgs.iproute2 # ip, tc — namespaces and traffic control
-          # Patched cardano-node, matching CLI, and tx-firehose (push-based
-          # N2C load generator targeting a relay) — all from leios-prototype.
+          # Patched cardano-node and matching CLI.
           inputs'.cardano-node-leios.packages.cardano-node
           inputs'.cardano-node-leios.packages.cardano-cli
-          inputs'.cardano-node-leios.packages.tx-firehose
-          # Its observer: reads a mempool over N2C, reports whose load it holds.
-          inputs'.cardano-node-leios.packages.mempool-monitor
           # Eventlog analysis, for forge-loop investigations. Arm a node with
           # NODE_RTS="-l"; the vanilla RTS is enough, no profiling build.
           #

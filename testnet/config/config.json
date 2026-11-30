@@ -28,10 +28,6 @@
   "LeiosAdaptiveEndorsements": {
     "Enabled": true
   },
-  "LeiosDbConfig": {
-    "Backend": "SQLite"
-  },
-  "LeiosMinOfferLead": 1200,
   "MinNodeVersion": "11.1.0.164-prototype-2026w42",
   "Protocol": "Cardano",
   "RequiresNetworkMagic": "RequiresMagic",
@@ -44,17 +40,12 @@
   "TestDijkstraHardForkAtEpoch": 0,
   "TestMaryHardForkAtEpoch": 0,
   "TestShelleyHardForkAtEpoch": 0,
-  "TraceOptionForwarder": {
-    "maxReconnectDelay": 30,
-    "queueSize": 128
-  },
   "TraceOptionMetricsPrefix": "cardano.node.metrics.",
   "TraceOptionResourceFrequency": 1000,
   "TraceOptions": {
     "": {
       "backends": [
         "EKGBackend",
-        "Forwarder",
         "PrometheusSimple suffix 127.0.0.1 12798",
         "Stdout MachineFormat"
       ],
@@ -98,12 +89,10 @@
       "severity": "Warning"
     },
     "Consensus.LeiosKernel": {
-      "maxFrequency": 0,
-      "severity": "Debug"
+      "severity": "Info"
     },
     "Consensus.LeiosPeer": {
-      "maxFrequency": 0,
-      "severity": "Debug"
+      "severity": "Info"
     },
     "Forge.Loop": {
       "severity": "Info"
@@ -112,24 +101,10 @@
       "severity": "Info"
     },
     "LeiosFetch.Remote": {
-      "maxFrequency": 0,
-      "severity": "Debug"
+      "severity": "Notice"
     },
     "LeiosNotify.Remote": {
-      "maxFrequency": 0,
-      "severity": "Debug"
-    },
-    "LeiosNotify.Remote.Receive.RequestNext": {
-      "severity": "Silence"
-    },
-    "LeiosNotify.Remote.Receive.Votes": {
-      "severity": "Silence"
-    },
-    "LeiosNotify.Remote.Send.RequestNext": {
-      "severity": "Silence"
-    },
-    "LeiosNotify.Remote.Send.Votes": {
-      "severity": "Silence"
+      "severity": "Notice"
     },
     "Mempool": {
       "severity": "Info"
@@ -151,6 +126,9 @@
     },
     "Net.Mux.Remote": {
       "severity": "Info"
+    },
+    "Net.Mux.Remote.Bearer": {
+      "severity": "Silence"
     },
     "Net.PeerSelection": {
       "severity": "Info"
