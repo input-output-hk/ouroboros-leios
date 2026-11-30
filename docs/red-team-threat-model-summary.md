@@ -533,11 +533,9 @@ for example with batch auctions at a uniform clearing price and strict
 slippage limits. These measures limit the value available from inserting an
 attacker transaction ahead of a user transaction.
 
-**Assessments.**
-* Red Team Successfully placed attacker transactions before targeted
-victim transactions; however this does not establish an economic MEV vulnerability.
-Actual MEV vectors require real funds and market dynamics. However, the risk is no
-stronger than already exists on Praos.
+**Assessments.** Final and positive for the tested local ordering mechanism.
+The self-transfer transactions do not establish financial gain or loss. The
+throughput cost, testnet behavior, and proposed mitigations remain unmeasured.
 Source: [threat model](threat-model.md).
 
 ### T19: Omit available EB certificate and fill RB with own transactions
@@ -562,10 +560,10 @@ otherwise attach a cost to omission, and publish per-pool omission statistics.
 These measures reduce incentives to drop certificates but do not eliminate all
 front-running opportunities.
 
-**Assessment.** Final. *MEV verdict:* the ordering mechanism was demonstrated;
-value extraction was not measured. The negative historical mechanism experiment
-does not validate incentive compatibility or the proposed mitigations. Source:
-[threat model](threat-model.md).
+**Assessment.** Final and positive for the tested local ordering mechanism.
+The self-transfer transactions do not establish financial gain or loss. The
+throughput cost, testnet behavior, and proposed mitigations remain unmeasured.
+Source: [threat model](threat-model.md).
 
 ### T20: Withhold announced EB or endorsed transactions
 
