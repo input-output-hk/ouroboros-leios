@@ -653,10 +653,10 @@ hold), and local submission, the interface used by wallets and HTTP submission
 services. Duplicates inside an endorser block require producer stake and make
 the EB itself invalid; they are assessed under [T11](#t11-create-invalid-eb).
 
-A special variant of the attack is attack with BLS keys registration duplicate
-requests, since BLS signature verification requiests requires substantial 
-computation effort. Any other computationally-hard request can also be used
-in a similar way.
+A special variant of the attack is BLS keys registration duplicate
+request attack, since BLS signature verification requires substantial 
+computation effort. Any other computationally-hard request can also potentially
+be used in a similar way.
 
 **Evidence.** Three fresh proto-devnet runs (23 November 2026, w43 Haskell
 nodes) produced identical verdicts, with attacker-side and receiver-side
@@ -674,12 +674,14 @@ trustable local roots of the receiver, a privileged position; the unprivileged
 node-to-node case, repeats within a single reply, remote HTTP submission
 services, and sustained volume were not measured.
 
-Musashi test net run of 6000 transactions (10 Piranha nodes with 600 transactions
-each) shows that this variant of the attack can disrupt the network in a way,
-similar to [T27](#t27-mempool-partitioning-via-network-control) tx flood:
+Musashi test net run of 6000 transactions (10 Piranha nodes simultaneously 
+submit 600 transactions each to the network, test performed on 2026.11.29) 
+shows that this variant of the attack can disrupt the network in a way, similar to 
+[T27](#t27-mempool-partitioning-via-network-control) tx flood:
 four-times increase in skipped EBs, more-than-twice drop in throughput,
-as opposed to normal load of the same network. The attack is rather cheap, each
-re-registration takes 0.2 Ada, as compared with fresh registration (500 Ada).
+as opposed to normal load of the same network. The attack is relatively cheap, 
+each re-registration final cost in experiment was 0.2 Ada, much cheaper than
+fresh registration (500 Ada).
 
 **Recommendation.** Repeat the measurement from an unprivileged network
 position and against remote submission services, and test same-reply repeats and
@@ -715,20 +717,26 @@ require isolated real-node validation.
 
 ### T26: Submit conflicting transactions
 
-**Description.** Different transactions spending the same input can consume work
-even though only one may succeed. Similar to other tx flood attacks, but it
-may be cheaper.
+**Description.** When different transactions spend the same input, 
+additional resources should be spent on conflict resolution, even if
+most of the transactions will be eventually dropped as double-spending. 
+The attack is similar to other tx flood attacks, but it may be cheaper
+and may exploit hidden bugs in mempool and ledger implementation.
 
 **Evidence.** Experimentation shows that 10 contradicting magazines by 1000
 transactions each do not create enough load to substantially disturb network
-performance (as opposed to flood with 10000 honest transactions, which creates 
+performance, as opposed to flood with 10000 honest transactions, which create
 measurable network disruption in [T27](#t27-mempool-partitioning-via-network-control) 
 tx flood attack. The attack is cheaper only in terms of Ada, while computational 
-price (equipment, computing time) remains high. There were no other disruptions 
-mentioned: the network selected exaclty one transaction from all conflicting 
-transactions.
+price (attacking equipment, computing time) remains high. During the test runs,
+there were no other disruptions observed, the network selected exaclty one 
+transaction from all conflicting transactions.
 
-In T27 simulation a 10% conflicting workload was used with one integer input per 
+Simulation also shows that the network protocol is resilient to conflicting
+transactions in partitioned network environment, although they can slighly 
+reduce network performance. The experimentation was performed as a part of 
+[T27](#t27-mempool-partitioning-via-network-control) tests. 
+10% conflicting workload was used with one integer input per 
 transaction and no scripts or collateral. It recorded no repeated finalized transaction
 references and inferred single-spend behavior from conflict handling and aggregate
 counters; it did not directly assert that at most one finalized transaction spent
@@ -743,7 +751,7 @@ recovery time. Careful research of attack price (comparing T24, T26 and T27 floo
 attacks; maybe as an assessment of cardano-node release version).
 
 **Assessment.** Simulator evidence is relevant, network experimentation shows
-general picture. Detailed attack pricing assessment is not done.
+general picture. Detailed attack pricing assessment is not done yet.
 
 ### T27: Mempool partitioning via network control
 
@@ -865,12 +873,12 @@ report. Source: [threat model](threat-model.md).
 
 ### T30: Coordinate governance attacks to prevent hard fork
 
-**Description** Adversarial parties may perform different network interference actions,
+**Description** Adversarial parties may perform network interference actions,
 allowing them to disrupt hard fork voting, ratification or enaction.
 
 **Evidence (theoretical).** Despite most of the attack is out of scope for the 
-Red team on pre-release stage (since it requires actual software which is to be 
-performing the hard fork), some theoretical analysis is possible.
+Red team on pre-release stage (since it requires actual software which is not 
+available yet), some theoretical analysis is possible.
 
 Protocol analysis shows that despite general Praos vulnerabilities some 
 special kind of disruption exists due to limited time of hard fork voting.
