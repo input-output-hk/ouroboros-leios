@@ -1,10 +1,11 @@
 ---
 title: Leios threat model
 status: Draft
-version: 0.5
+version: 0.6
 author:
   - Sebastian Nagel <sebastian.nagel@iohk.io>
   - Giorgos Panagiotakos <giorgos.panagiotakos@iohk.io>
+  - Chris Tilt <christopher.tilt@iohk.io> (Red Team)
 ---
 
 A threat model for the Leios consensus change for Cardano as proposed in [CIP-164](https://github.com/cardano-foundation/CIPs/pull/1078). This model is considered in the [Leios design document](./leios-design), which holds more more details on the implementation plan and technical design decisions.
@@ -20,6 +21,7 @@ This document is a living artifact and will be updated as implementation progres
 
 | Version | Date       | Changes                                                               |
 |---------|------------|-----------------------------------------------------------------------|
+| 0.6     | 2026-11-30 | Add threat mitigation summaries.                                      |
 | 0.5     | 2026-09-29 | Regroup MEV threats into own section, merge T35 into T19, reassign T35|
 | 0.4     | 2026-04-10 | Add adaptive key corruption scenarios                                 |
 | 0.3     | 2025-11-26 | Major restructure, grouped threats into categories, changed numbering |
@@ -126,6 +128,23 @@ The enhanced transaction processing capacity that Leios provides beyond basic Pr
 
 The Leios protocol may be vulnerable to the following categories of threats. Each category represents fundamental attack surfaces that stem from the protocol's design and operation.
 
+### Mitigation methods
+
+High Assurance of the Leios protocol design and implementation can be strengthened by methods such as Red Team
+testing, formal methods, quality assurance testing, and security/vulnerability audits. Together, they can cover
+the majority of threats.
+
+#### Red Team methods
+
+- **Simulation:** A Rust implementation with controlled topology, timing, and transaction workloads; useful for protocol design and behavior assessments, but not proof of Haskell node implementation correctness. Simulated networking.
+- **Emulation:** Rust test nodes running complete Leios protocols with real networking,
+  simplified ledger behavior, including emulated validation. These experiments
+  establish attack mechanisms and performance effects within that model.
+- **Mixed proto-devnet:** Adversarial Rust nodes interacting with real Haskell
+  nodes on a single machine with traffic shaped network delays. Several experiments
+  use one 20% stake adversary and three Haskell pools holding 80% collectively in a test configuration complete with Haskell relays.
+- **Musashi testnet:** Adversarial Rust nodes running on hosted servers interacting with real Haskell nodes on the Musashi test network. As many as 10 nodes, configured both with and without relays, performed coordinated attacks on Haskell nodes (typically the IOG nodes); this focused primarily on attacks at scale.
+
 ### Praos dependency and VRF-based eligibility
 
 Leios builds upon Ouroboros Praos and inherits both its security properties and potential vulnerabilities.
@@ -226,6 +245,9 @@ The threat to safety is inherited from Praos: a producer may fork rather than ex
 **Assets Affected**: High Throughput, Decentralization, Transaction Validity/Availability/Determinism, Blockchain Safety (T34 only)
 
 **Mitigation**: Allow transactions in RBs that also carry a certificate, applied after the certified EB; this removes the drop incentive for back-running and for defensive use, and leaves only front-running of EB contents requiring a drop. Count certificate inclusion in pool performance, or otherwise attach a cost to omitting an available certificate, so that dropping is no longer free. Publish per-pool certificate-omission statistics so delegators can act on patterns; single instances are deniable since vote arrival cannot be proven. RB-only signalling should be adopted only with a fee premium or ordering rule attached, since an unpriced fast lane becomes a priority market run by the producer. Detection of reordering and insertion within EBs remains limited. Application-layer designs (batch auctions with uniform clearing price, strict slippage defaults) reduce extractable value at the source and are independent of protocol changes.
+
+**Validation**: Red Team successfully demonstrated transaction reordering [T17](red-team-threat-model-summary.md#t17-reorder-transactions-in-eb) within an EB and
+inserted attacker transactions immediately before (normally gossiped) target/victim transactions [T18](red-team-threat-model-summary.md#t18-insert-or-replace-transactions-in-eb). Mitigation against MEV attacks must occur at the application layer; this requires further study.
 
 | #   | Method                                                                                    | Effect                                              | Resources             | Mitigation                                                                                  |
 |-----|-------------------------------------------------------------------------------------------|-----------------------------------------------------|-----------------------|---------------------------------------------------------------------------------------------|
