@@ -2,7 +2,7 @@
 
 **Date:** 29 October 2026
 
-**Updated:** 24 November 2026
+**Updated:** 1 December 2026
 
 **Project:** Ouroboros Leios
 
@@ -95,9 +95,11 @@ blocks: every delivered attack EB was rejected at the announcement,
 at decode, or at body arrival; none was endorsed;
 and no crash occurred, so the w34 oversized-vector crash does not reproduce on
 w43. The T13 malformed-transaction decoder crash has an identified upstream fix
-that has not been re-verified on the current release. T12-related tests recorded
-acceptance and memory retention of correctly signed votes for unknown targets,
-and fixes remain unvalidated. These are version-specific findings requiring
+that has not been re-verified on the current release. T12-related tests at w34
+recorded acceptance and memory retention of correctly signed votes for unknown
+targets. On a local proto-devnet, rc-2026w47 refuses such votes, and replayed
+old votes, outside its eight-block vote window, while rc-2026w46 counted
+replayed old votes again (T6). These are version-specific findings requiring
 closure evidence, not grounds to claim that the current release is vulnerable
 or that these risks have been resolved. See [T11](#t11-create-invalid-eb),
 [T12](#t12-create-invalid-vote), and
@@ -134,13 +136,13 @@ validation gaps.
 | [T3](#t3-vrf-grinding-on-voting-eligibility) | VRF grinding on voting eligibility | out of scope | — | Grinding resistance not assessed |
 | [T4](#t4-vrf-key-compromise) | VRF key compromise | out of scope | — | Key compromise not assessed |
 | [T5](#t5-eb-equivocation) | EB equivocation | prelim | Negative | Direct EB-equivocation coverage and resource impact unestablished |
-| [T6](#t6-vote-equivocation) | Vote equivocation | TODO | — | Feasibility and scope unresolved |
+| [T6](#t6-vote-equivocation) | Vote equivocation | prelim | Negative | Local proto-devnet: replayed old votes re-counted on rc-2026w46, refused on rc-2026w47 (3/3 runs each); in-window duplicates counted once; main-based release untested |
 | [T7](#t7-double-voting) | Double voting | TODO | — | No completed Haskell result |
 | [T8](#t8-bls-key-compromise) | BLS key compromise | out of scope | — | Key theft and recovery not assessed |
 | [T9](#t9-decline-to-create-eb) | Decline to create EB | final | Negative | Covered by T23, T11 etc, declining EB means slot is lost |
 | [T10](#t10-decline-to-vote) | Decline to vote | final | Negative | Praos continued during observed certification loss; incentives unvalidated |
 | [T11](#t11-create-invalid-eb) | Create invalid EB | prelim | Negative | w43 campaign rejected all tested variants with no crash; w34 crash not reproduced; crypto-stage EB, non-empty size lie, and sustained flood untested |
-| [T12](#t12-create-invalid-vote) | Create invalid vote | TODO | — | Historical unknown-target vote retention; full assessment pending |
+| [T12](#t12-create-invalid-vote) | Create invalid vote | prelim | Negative | Local proto-devnet: rc-2026w47 refuses fabricated-target votes and disconnects on malformed in-window signatures; seat/signature combinations and main-based release untested |
 | [T13](#t13-reference-invalid-transactions-in-eb) | Reference invalid transactions in EB | prelim | Positive | w34 committee-node crash via certified EB; upstream fix identified, not re-verified on w43 |
 | [T14](#t14-include-invalid-certificate-in-rb) | Include invalid certificate in RB | in progress | — | Delivered variants rejected; coverage incomplete and resource cost unquantified |
 | [T15](#t15-forge-certificate-without-quorum) | Forge certificate without quorum | final | Negative | Tested one-key/full-committee forgery rejected |
@@ -228,16 +230,28 @@ construction. Repeating the same signed message is a duplicate-accounting case;
 signing valid votes for competing targets within the same voting context belongs
 to [T7](#t7-double-voting). An eligible voter with its signing key can create these
 votes without forging a signature.
-Whether T6 has a distinct instance depends on the signed fields, election context,
-and duplicate-accounting rules of the tested protocol version.
 
-**Recommendation.** Establish the exact signed-message and election context in
-the current protocol, then test replay, duplicate accounting, and conflicting
-votes against honest receivers.
+**Evidence.** A vote signs only the announcing ranking-block hash, and BLS
+signatures are deterministic, so re-signing a previous ranking block reproduces
+the same vote, and any peer that has received a vote can replay it. On
+2026-11-20, nodes on the musashi testnet re-accepted and re-relayed old honest
+votes, and certification stalled. A local proto-devnet test replayed captured
+votes from a non-voting peer to three Haskell nodes. On rc-2026w46, which keeps
+votes for the 128 most recent points, each replayed vote for an evicted point
+was verified, counted, certified and relayed again in each of three fresh runs.
+At 100 replayed votes per second this cost each node 18–20% of a core.
+Re-counting stopped when the replay stopped, and certification did not stall at
+this scale. On rc-2026w47, which admits votes only for the newest eight chain
+blocks, no replayed vote was counted in three runs and CPU was unchanged.
+Byte-identical duplicates inside the window were counted once on both releases.
 
-**Assessment.** Pending analysis. No final feasibility decision or complete
-implementation result has been established; mechanism analysis alone does not
-validate Haskell vote accounting.
+**Recommendation.** Keep the vote window under regression test. Repeat the
+replay against the main-based release, which disconnects peers that send late
+votes, and at network scale.
+
+**Assessment.** Preliminary and negative for rc-2026w47 on a local proto-devnet;
+positive for rc-2026w46. Conflicting votes for competing targets remain
+[T7](#t7-double-voting). Source: [vote-replay report](https://github.com/input-output-hk/leios-adversarial-tools/blob/main/threats/voting/vote-replay/report.md).
 
 ### T7: Double voting
 
@@ -393,13 +407,23 @@ accumulated state. Stopping the sender alone did not reclaim memory during the
 measured interval. This is a semantic-admission and lifecycle finding, not
 evidence of a bad signature passing verification.
 
+The [T6](#t6-vote-equivocation) proto-devnet test also signed 130 votes per
+second for fabricated ranking-block hashes with a real committee seat.
+rc-2026w46 counted all of them, but its 128-point bound kept memory growth
+comparable to rc-2026w47, which refused them all. A malformed BLS signature
+disconnected the sender on rc-2026w46 for any vote, and on rc-2026w47 only for
+a vote inside the window. A well-formed but wrong signature was dropped without
+a disconnect on both releases.
+
 **Recommendation.** Validate target, committee, and temporal context; bound
 retained vote state. Test malformed signatures and voter identifiers separately,
 including resource cost and recovery.
 
-**Assessment.** Pending analysis for the full threat; related historical
-admission/retention behavior reproduced. Fixes for the target release have not
-been validated here.
+**Assessment.** Preliminary and negative for rc-2026w47 on a local proto-devnet:
+temporal context is checked before any other work, and retained vote state is
+bounded. A real seat with a wrong signature, an unknown voter identifier with a
+valid signature, and the main-based release remain untested. Source:
+[vote-replay report](https://github.com/input-output-hk/leios-adversarial-tools/blob/main/threats/voting/vote-replay/report.md).
 
 ### T13: Reference invalid transactions in EB
 
@@ -890,7 +914,7 @@ following validation gaps.
 | Coverage of agreed inventory | All T1-T34 entries assessed or explicitly marked pending or out of scope | Inventory coverage does not establish threat-model completeness |
 | Certificate verification | All 27 delivered invalid-certificate blocks rejected on w38 | Remaining malformed encodings and contexts; resource cost and throughput under repeated attack; current-release regression evidence |
 | Invalid data handling | Historical rejection, connection-fault, and process-crash observations; w43 campaign rejected all tested invalid-EB variants and the w34 crash did not reproduce | Re-verify the identified T13 decoder fix on the current release; crypto-stage EBs, non-empty-body size lies, truncate stalls, and sustained-flood costs |
-| Vote admission and retention | Historical unknown-target acceptance and memory growth | Current target/context checks, bounded lifecycle, and recovery evidence |
+| Vote admission and retention | w34 unknown-target acceptance and memory growth; rc-2026w47 refuses old and fabricated-target votes and rc-2026w46 bounds vote state (local proto-devnet) | Main-based release; replay amplification at network scale; seat and signature combinations |
 | Withholding and diffusion | Rust-cluster retry experiments, burst tests, partition simulations | Realistic bandwidth and topology; certified-data availability to non-voters; validated diffusion allowance |
 | Inaction and incentives | Praos continued during voting loss | Quantified throughput impact and evidence for economic deterrence |
 | Censorship and value extraction | Model discussion and a narrower suppression experiment | Feasibility, application-value scenarios, and mitigation validation |
