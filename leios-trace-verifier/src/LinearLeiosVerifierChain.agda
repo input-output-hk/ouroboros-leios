@@ -16,7 +16,7 @@ open import Foreign.Haskell.Pair
 open import Parser using (SlotNo; Bytes)
 open import TraceTypes
 
-open import Leios.Ledger.Validation using (acceptAll; ValidationResult; Valid; InProgress; Unknown)
+open import Leios.Ledger.Validation using (Backend; Verdict; accept; reject; ValidationResult; Valid; InProgress; Unknown)
 open import Leios.Ledger.Dijkstra.Verifier using (CommitteeSource; selectedBy; seated)
 
 open import Tactic.Defaults
@@ -44,6 +44,8 @@ module LinearLeiosVerifierChain where
     CAdopted              : RBId → SlotNo → Maybe RBId → ChainEvent
     CNewTip               : RBId → SlotNo → ChainEvent
     CMempoolRange         : Bytes → Bytes → ChainEvent
+    CEBTxsAcquired        : EBId → SlotNo → ChainEvent
+    CEBValidated          : EBId → SlotNo → ChainEvent
     -- How the SUT split its mempool when it forged: slot, mempool and EB
     -- transaction counts ('take-rb-eb-txs').
     CForgePartition       : SlotNo → Bytes → Bytes → ChainEvent
@@ -63,9 +65,17 @@ module LinearLeiosVerifierChain where
         | ChainEvents.CAdopted
         | ChainEvents.CNewTip
         | ChainEvents.CMempoolRange
+        | ChainEvents.CEBTxsAcquired
+        | ChainEvents.CEBValidated
         | ChainEvents.CForgePartition
         | ChainEvents.CUndetailed
         ) #-}
+
+  data LedgerVerdict : Type where
+    ledgerVerdict : String → List (List ℕ) → Bool → LedgerVerdict
+
+  {-# FOREIGN GHC import qualified LedgerReplayTypes #-}
+  {-# COMPILE GHC LedgerVerdict = data LedgerReplayTypes.LedgerVerdict (LedgerReplayTypes.LedgerVerdict) #-}
 
   module _
     (numberOfParties : ℕ)
@@ -89,6 +99,7 @@ module LinearLeiosVerifierChain where
     -- with a voting key ('GetLeiosCommittee').  'nothing' before the Dijkstra
     -- era, which has no committee; every party then gets a seat.
     (seatedParties : Maybe (List ℕ))
+    (ledgerResults : Maybe (List LedgerVerdict))
     where
 
     committee : CommitteeSource
@@ -148,6 +159,8 @@ module LinearLeiosVerifierChain where
       leiosActivitySlots []                               = []
       leiosActivitySlots (CEBForged _ s ∷ es)             = primWord64ToNat s ∷ leiosActivitySlots es
       leiosActivitySlots (CEBAcquired _ s ∷ es)           = primWord64ToNat s ∷ leiosActivitySlots es
+      leiosActivitySlots (CEBTxsAcquired _ s ∷ es)        = primWord64ToNat s ∷ leiosActivitySlots es
+      leiosActivitySlots (CEBValidated _ s ∷ es)          = primWord64ToNat s ∷ leiosActivitySlots es
       leiosActivitySlots (CAnnouncementAccepted _ s ∷ es) = primWord64ToNat s ∷ leiosActivitySlots es
       leiosActivitySlots (CVoted _ s ∷ es)                = primWord64ToNat s ∷ leiosActivitySlots es
       leiosActivitySlots (CVoteAcquired _ s ∷ es)         = primWord64ToNat s ∷ leiosActivitySlots es
@@ -362,18 +375,27 @@ module LinearLeiosVerifierChain where
           minted [] = "mints no block"
           minted bs = "mints (parent, slot) " ◇ show bs
 
-      -- How long validation of an EB may stay in progress after the node
-      -- acquires it: the length of the voting window, from the EB's slot.
+      -- Bound after the first submission in a validation context.
       Δᵥ : ℕ
       Δᵥ = 3 * Params.Lhdr params + Params.Lvote params
 
-      -- The validation machine runs beside Leios and its base, driven by the
-      -- log: the node submits the EBs it acquires and forges, validated the
-      -- EB of every vote it casts, and had not validated the EB of an
-      -- abstention it puts down to being too late.  The log records no
-      -- transaction bodies, so validation accepts.
-      open import LinearLeiosStack d-SpecStructure params node⁻ nodeᶜ nothing nodeMsg acceptAll Δᵥ using
-        (Stack; Item; entry; deliver; base; val; ffdᵢ; voteᵢ; ioᵢ; verifyItems;
+      -- Leios submits and queries its connected validation service. The log
+      -- supplies acquisition/completion observations and too-late status
+      -- expectations. Without transaction bodies, the backend accepts.
+      replayBackend : Backend (EndorserBlock × List Hash)
+      replayBackend .Backend.verdict (eb , ctx) = case ledgerResults of λ where
+        nothing → accept
+        (just results) → lookupResult results
+          where
+            lookupResult : List LedgerVerdict → Verdict
+            lookupResult [] = error "Missing ledger replay input for an EB/context required by the protocol"
+            lookupResult (ledgerVerdict h c valid ∷ rs) =
+              if ⌊ (hash eb ≟ ebHash h) ×-dec (ctx ≟ L.map rbRef c) ⌋
+              then (if valid then accept else reject)
+              else lookupResult rs
+
+      open import LinearLeiosStack d-SpecStructure params node⁻ nodeᶜ nothing nodeMsg replayBackend Δᵥ using
+        (Stack; Item; entry; deliver; base; val; acquired; completedᵢ; inspectᵢ; ffdᵢ; voteᵢ; ioᵢ; verifyItems;
          Cursor; cursor; stepItems; finishItems;
          submitᵥ; tickᵥ; doneᵥ; expectᵥ; initStack)
 
@@ -500,8 +522,11 @@ module LinearLeiosVerifierChain where
             -- submitted it.
             vtRole : List Item
             vtRole = case votedEB a of λ where
-              (just (eb , slot')) → doneᵥ (hash eb) ∷ expectᵥ Valid (hash eb)
-                                  ∷ entry (VT-Role-Action s eb slot') (ffdᵢ FFDT.SLOT) ∷ []
+              (just (eb , slot')) →
+                (case ledgerResults of λ where
+                  nothing → doneᵥ (hash eb) ∷ []
+                  (just _) → [])
+                ++ entry (VT-Role-Action s eb slot') (ffdᵢ FFDT.SLOT) ∷ []
               nothing             → entry (No-VT-Role-Action s) (ffdᵢ FFDT.SLOT) ∷ []
         -- 'ebRole' precedes the ranking-block step: 'Base₁' and 'Base₂' require the
         -- EB role to be settled for the slot ('hasUpkeep EB-Role'), so that the RB
@@ -586,7 +611,20 @@ module LinearLeiosVerifierChain where
         let a′ = receive a h s
         in case EB-refs a′ ⁉ h of λ where
              nothing   → (a′ , [])
+             (just eb) → case ledgerResults of λ where
+               nothing → (record a′ { submitted = h ∷ submitted a′ } , submitᵥ eb ∷ [])
+               (just _) → (a′ , [])
+      -- In ledger-backed mode the node must have all referenced transaction
+      -- bodies before it can submit validation input. Reference-body arrival
+      -- alone is insufficient. Legacy trace-only runs retain their abstraction.
+      traceEvent→action a (CEBTxsAcquired h s) =
+        let a′ = receive a h s
+        in case EB-refs a′ ⁉ h of λ where
+             nothing → (a′ , [])
              (just eb) → (record a′ { submitted = h ∷ submitted a′ } , submitᵥ eb ∷ [])
+      traceEvent→action a (CEBValidated h _) = case ledgerResults of λ where
+        nothing → (a , [])
+        (just _) → (a , doneᵥ (ebHash h) ∷ expectᵥ Valid (ebHash h) ∷ [])
       -- The ranking block of this election slot announces the EB, and the
       -- announcement carries its header.
       traceEvent→action a (CAnnouncementAccepted h s) =
@@ -693,6 +731,9 @@ module LinearLeiosVerifierChain where
       showItem (deliver h _) = "Praos@" ◇ maybe (λ (n , _) → show n) "?" h
       showItem (base n)      = "Base@" ◇ show n
       showItem (val _ _)     = "Validation"
+      showItem (acquired _)  = "Validation-ready"
+      showItem (completedᵢ _) = "Validation-completed"
+      showItem (inspectᵢ _ _) = "Validation-status"
 
       n₀ : SlotNumber → Accumulator
       n₀ st = record

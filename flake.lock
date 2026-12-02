@@ -567,6 +567,23 @@
         "type": "github"
       }
     },
+    "cardano-ledger-replay-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1792157565,
+        "narHash": "sha256-di4fCxtSHMOPWIbAd5I5GI1uu+hwReAzTWEFuSwZl2E=",
+        "owner": "IntersectMBO",
+        "repo": "cardano-ledger",
+        "rev": "9df9f98cce86c5f2195142b2c02dd9b39dd9dc7c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "IntersectMBO",
+        "repo": "cardano-ledger",
+        "rev": "9df9f98cce86c5f2195142b2c02dd9b39dd9dc7c",
+        "type": "github"
+      }
+    },
     "cardano-node-leios": {
       "inputs": {
         "CHaP": "CHaP",
@@ -3337,17 +3354,17 @@
         "nixpkgs": "nixpkgs_8"
       },
       "locked": {
-        "lastModified": 1794846065,
-        "narHash": "sha256-i2qTR0fIdUs8KkU051G4bp8NQPllDgjLZGWu665syds=",
+        "lastModified": 1796200741,
+        "narHash": "sha256-P2gJOmHkoQB6fLvjc5x/OkMzgq/hIpwCH1mKdA5NY9M=",
         "owner": "input-output-hk",
         "repo": "ouroboros-leios-formal-spec",
-        "rev": "e13c3547dbc1d5a6706faa0c8d289837fa636345",
+        "rev": "3fc35867d2d9efdc347e43f410f2e39fcc1f9c01",
         "type": "github"
       },
       "original": {
         "owner": "input-output-hk",
         "repo": "ouroboros-leios-formal-spec",
-        "rev": "e13c3547dbc1d5a6706faa0c8d289837fa636345",
+        "rev": "3fc35867d2d9efdc347e43f410f2e39fcc1f9c01",
         "type": "github"
       }
     },
@@ -4738,6 +4755,7 @@
     "root": {
       "inputs": {
         "CHaP-tv": "CHaP-tv",
+        "cardano-ledger-replay-src": "cardano-ledger-replay-src",
         "cardano-node-leios": "cardano-node-leios",
         "deltaq-src": "deltaq-src",
         "flake-parts": "flake-parts_2",

@@ -13,6 +13,8 @@ define agdaToHs
     $(eval HS_DIST=$(HS_DIR)/src)
     mkdir -p $(HS_DIST)
     cp -r hs-src/* $(HS_DIR)/
+    replay_sources=$$(nix build --no-link --print-out-paths ../\#ledgerReplayAdapters); \
+      cp -r "$$replay_sources/Test/." "$(HS_DIR)/replay-src/Test/"
     cp hs-src/$(CABAL_FILE) $(HS_DIR)/
     mkdir -p $(HS_DIR)/data
     cp -r conformance-traces/{config.yaml,topology.yaml,topologies,valid,invalid} $(HS_DIR)/data/
@@ -48,11 +50,10 @@ praos-assumptions:
 praos-machine:
 	$(AGDA) src/Leios/Base/Praos/Machine.agda
 
-# The Dijkstra ledger modules (src/Leios/Ledger/*): leios-spec's abstract
-# interface at the Dijkstra ledger types, and the validation functionality
-# with its backends.  They are not imported by src/trace-parser.agda, so
-# they are not compiled into the verifier.
-.PHONY: ledger-dijkstra validation ledger-validation
+# Additional Dijkstra adapter and ledger-backed validation checks. The
+# generic validation machine is imported by the verifier through
+# Leios.Ledger.Validation; the full ledger backend is checked separately.
+.PHONY: ledger-dijkstra validation ledger-validation ledger-replay
 ledger-dijkstra:
 	$(AGDA) src/Leios/Ledger/Dijkstra/Foreign.agda
 
@@ -61,3 +62,6 @@ validation:
 
 ledger-validation:
 	$(AGDA) src/Leios/Ledger/Validation/Dijkstra.agda
+
+ledger-replay:
+	$(AGDA) src/Leios/Ledger/Replay.agda

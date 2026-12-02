@@ -125,17 +125,33 @@ node has to run with the following in its `TraceOptions`:
 The configurations in `testnet/config/` and `demo/*-devnet/config/` set them.
 The verifier refuses a log whose selections carry no headers.
 
-Beside Linear Leios and its base runs the validation functionality
-(`src/Leios/Ledger/Validation.agda`), which answers whether an EB is `Valid`,
-`Invalid`, `InProgress` or `Unknown`, and in which validation stays in progress
-for at most one voting window (`3 * Lhdr + Lvote` slots) after the EB is
-submitted.  The log drives it: the node submits the EBs it acquires or forges,
-and every vote it casts must be for an EB it submitted.  A `NotVoted` with the
-reason `tooLate` must come while the EB's validation may still be in progress,
-so the verifier rejects one logged past the bound.  The Dijkstra-era ledger
-specification instantiates the functionality in
+Linear Leios is connected to the formal spec's validation functionality,
+which answers whether an EB is `Valid`, `Invalid`, `InProgress` or `Unknown`.
+The protocol submits acquired EBs, queries validation before voting, and
+consumes the response before its voting rule can fire. Successful results are
+keyed by the EB and selected-chain context. Validation stays in progress for
+at most one voting window (`3 * Lhdr + Lvote` slots) after submission in that
+context. A `NotVoted` with reason `tooLate` checks the EB's latest submitted
+context, including after the tip has moved on. The Dijkstra-era ledger
+specification instantiates the generic functionality in
 `src/Leios/Ledger/Validation/Dijkstra.agda`, which is checked with
 `make ledger-validation`.
+
+The formal spec defines `Leios.Validation.Interface`,
+`Leios.Validation.Functionality` and the protocol adapter
+`Leios.Linear.WithValidation`. The verifier's `Leios.Ledger.Validation`
+re-exports the generic functionality and supplies the `acceptAll` backend for
+traces without transaction bodies. In trace-only mode a logged vote supplies an inferred
+completion observation; it is not independent evidence of validation timing
+or transaction validity. See [protocol validation](docs/protocol-validation.md)
+for the composition, context handling and inputs needed for ledger replay.
+
+For full ledger-backed offline verification, use
+`linear-leios-ledger-replay`: it captures a native ledger snapshot and the EB's
+transaction bytes, runs native full validation and the formal Dijkstra EB rule,
+and supplies the computed results to the protocol backend. Full mode observes
+`BlockTxsAcquired` and `EbValidated` directly. See the
+[capture and replay workflow](docs/ledger-replay.md).
 
 
 ## Test cases for trace verify and conformance tests

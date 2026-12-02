@@ -94,6 +94,11 @@ data ChainEvent
     --   single reading would be a guess at what it saw. Emitted immediately before
     --   the slot tick that closes the slot it describes.
     CMempoolRange !Word64 !Word64
+  | -- | The EB's complete transaction closure is available, rather than only
+    -- its reference body. Full ledger replay starts validation at this event.
+    CEBTxsAcquired !Text !Word64
+  | -- | The node explicitly reports completion of EB transaction validation.
+    CEBValidated !Text !Word64
   | -- | How the SUT split its mempool when it forged (slot, mempool txs, EB txs),
     --   from the end of @Forge.Loop.Call@ @take-rb-eb-txs@ (a Debug trace).  This
     --   is the mempool the forge actually used: under load the node can forge from
@@ -226,6 +231,10 @@ pRaw = withObject "logline" $ \o -> do
       RawEvent <$> (CEBForged <$> d .: "hash" <*> d .: "slot")
     "Consensus.LeiosKernel.BlockAcquired" ->
       RawEvent <$> (CEBAcquired <$> d .: "ebHash" <*> d .: "ebSlot")
+    "Consensus.LeiosKernel.BlockTxsAcquired" ->
+      RawEvent <$> (CEBTxsAcquired <$> d .: "ebHash" <*> d .: "ebSlot")
+    "Consensus.LeiosKernel.EbValidated" ->
+      RawEvent <$> (CEBValidated <$> d .: "ebHash" <*> d .: "ebSlot")
     "Consensus.LeiosKernel.AnnouncementAccepted" ->
       RawAnn <$> d .: "electionSlot" <*> d .: "ebHash"
     "Consensus.LeiosKernel.Voted" -> do
@@ -252,6 +261,8 @@ pRaw = withObject "logline" $ \o -> do
       case kind :: Text of
         "LeiosBlockForged" -> RawEvent <$> (CEBForged <$> d .: "hash" <*> d .: "slot")
         "LeiosBlockAcquired" -> RawEvent <$> (CEBAcquired <$> d .: "ebHash" <*> d .: "ebSlot")
+        "LeiosBlockTxsAcquired" -> RawEvent <$> (CEBTxsAcquired <$> d .: "ebHash" <*> d .: "ebSlot")
+        "LeiosEbValidated" -> RawEvent <$> (CEBValidated <$> d .: "ebHash" <*> d .: "ebSlot")
         "LeiosVoted" -> do
           v <- d .: "vote"
           RawEvent <$> (CVoted <$> v .: "ebHash" <*> v .: "slot")

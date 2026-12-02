@@ -189,11 +189,38 @@ let
     '';
   };
 
+  ledgerReplayAdapters = pkgs.runCommand "leios-ledger-replay-adapters" { } ''
+      upstream=${inputs.cardano-ledger-replay-src}/libs/cardano-ledger-conformance/src/Test/Cardano/Ledger/Conformance
+      dst=$out/Test/Cardano/Ledger/Conformance
+      mkdir -p "$dst/SpecTranslate/Dijkstra"
+      cp "$upstream/SpecTranslate/Base.hs" "$upstream/SpecTranslate/Core.hs" "$dst/SpecTranslate/"
+      cp "$upstream/SpecTranslate/Dijkstra/"{Base,Cert,Deleg,GovCert,Ledger,Pool,Utxo}.hs "$dst/SpecTranslate/Dijkstra/"
+      cp "$upstream/Utils.hs" "$dst/"
+      # Keep translation independent of upstream test runners and instances.
+      substituteInPlace "$dst/SpecTranslate/Dijkstra/Ledger.hs" \
+        --replace-fail 'import Test.Cardano.Ledger.Conformance (toSpecRepTuple)' \
+                       'import Test.Cardano.Ledger.Conformance.SpecTranslate.Base (toSpecRepTuple)'
+      substituteInPlace "$dst/SpecTranslate/Dijkstra/Base.hs" \
+        --replace-fail 'import Test.Cardano.Ledger.Conway.TreeDiff (showExpr)' "" \
+        --replace-fail 'import Test.Cardano.Ledger.Dijkstra.TreeDiff ()' "" \
+        --replace-fail 'showExpr' 'show'
+      substituteInPlace "$dst/SpecTranslate/Base.hs" "$dst/Utils.hs" \
+        --replace-fail 'Test.Cardano.Ledger.TreeDiff' 'Data.TreeDiff'
+      # The pinned formal ledger stores a bootstrap key hash directly.
+      substituteInPlace "$dst/SpecTranslate/Core.hs" \
+        --replace-fail '(Agda.KeyHashObj <$> toSpecRep (bootstrapKeyHash addr))' \
+                       'toSpecRep (bootstrapKeyHash addr)'
+  '';
+
   hsTraceParser = pkgs.agdaPackages.mkDerivation {
     inherit (locales) LANG LC_ALL LOCALE_ARCHIVE;
     pname = "trace-parser-hs";
     name = "trace-parser-hs"; # In principle, this should have a version number.
     src = ../leios-trace-verifier;
+    postPatch = ''
+      mkdir -p hs-src/replay-src/Test
+      cp -r ${ledgerReplayAdapters}/Test/. hs-src/replay-src/Test/
+    '';
     meta = { };
     libraryFile = "trace-parser.agda-lib";
     everythingFile = "src/trace-parser.agda";
@@ -212,6 +239,7 @@ in
     leiosSpec
     praosSpec
     ledgerSpec
+    ledgerReplayAdapters
     agdaWithDeps
     agdaTraceParser
     hsTraceParser

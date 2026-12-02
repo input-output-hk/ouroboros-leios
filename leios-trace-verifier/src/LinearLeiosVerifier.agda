@@ -251,19 +251,18 @@ module LinearLeiosVerifier where
           minted [] = "mints no block"
           minted bs = "mints (parent, slot) " ◇ show bs
 
-      -- How long validation of an EB may stay in progress after the SUT
-      -- receives it: the length of the voting window, from the EB's slot.
+      -- Bound after the first submission in a validation context.
       Δᵥ : ℕ
       Δᵥ = 3 * Params.Lhdr params + Params.Lvote params
 
       -- Linear Leios stacked on the Praos node: the node, not the trace,
       -- answers Leios's requests for the ledger and takes its blocks, and
-      -- the trace's record of the blocks it mints is checked.  Beside them
-      -- runs the validation machine, which the trace drives: the SUT submits
-      -- the EBs it receives, and validated the EB of every vote it casts.
-      -- The trace records no transaction bodies, so validation accepts.
+      -- the trace's record of the blocks it mints is checked. Validation is
+      -- connected through the protocol's own request/response port. The
+      -- trace supplies acquisition and inferred completion observations;
+      -- it records no transaction bodies, so the backend accepts.
       open import LinearLeiosStack d-SpecStructure params node⁻ nodeᶜ nothing nodeMsg acceptAll Δᵥ using
-        (Stack; Core; Item; entry; deliver; base; ffdᵢ; voteᵢ; ioᵢ; verifyItems;
+        (Stack; Item; entry; deliver; base; ffdᵢ; voteᵢ; ioᵢ; verifyItems;
          submitᵥ; tickᵥ; doneᵥ; expectᵥ; initStack)
 
       instance
@@ -412,7 +411,7 @@ module LinearLeiosVerifier where
                 nothing      → l , []
                 -- The vote shows that the SUT validated the EB.
                 (just slot') → record l { FFD-blks = VT-Blk vt ∷ FFD-blks l } ,
-                  doneᵥ (hash eb) ∷ expectᵥ Valid (hash eb) ∷
+                  doneᵥ (hash eb) ∷
                   entry (VT-Role-Action (currentSlot l) eb slot') (ffdᵢ FFDT.SLOT) ∷ []
 
       -- RBs
