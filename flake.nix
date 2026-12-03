@@ -59,10 +59,9 @@
     # Uses git+https (not github:) because the leios-prototype branch pulls in a
     # git submodule; the tarball-based github fetcher rejects `submodules=1`.
     ouroboros-consensus.url = "git+https://github.com/intersectmbo/ouroboros-consensus?ref=leios-prototype&submodules=1";
-    # Patched cardano-node — source of cardano-node and cardano-cli across the repo.
+    # Patched cardano-node — source of cardano-node, cardano-cli, tx-firehose and
+    # mempool-monitor across the repo.
     cardano-node-leios.url = "github:intersectmbo/cardano-node?ref=leios-main";
-    # tx-firehose and mempool-monitor live only on leios-prototype.
-    cardano-node-leios-prototype.url = "github:intersectmbo/cardano-node?ref=leios-prototype";
   };
 
   outputs =

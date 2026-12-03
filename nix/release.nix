@@ -27,7 +27,6 @@
       # keeps it safe to reference on other systems; Nix is lazy and only
       # the linux branches below dereference it.
       muslJobs = inputs.cardano-node-leios.hydraJobs.${system}.musl or null;
-      muslJobsPrototype = inputs.cardano-node-leios-prototype.hydraJobs.${system}.musl or null;
     in
     {
       # Merge both optionalAttrs blocks at the leaf level — a single
@@ -36,9 +35,9 @@
         lib.optionalAttrs (system == "x86_64-linux") {
           cardano-node-static = muslJobs.cardano-node;
           cardano-cli-static = muslJobs.cardano-cli;
-          # From leios-prototype, consumed by the Antithesis devnet image.
-          tx-firehose-static = muslJobsPrototype.tx-firehose;
-          mempool-monitor-static = muslJobsPrototype.mempool-monitor;
+          # Consumed by the Antithesis devnet image.
+          tx-firehose-static = muslJobs.tx-firehose;
+          mempool-monitor-static = muslJobs.mempool-monitor;
         }
         //
           lib.optionalAttrs
