@@ -341,13 +341,6 @@ d-SpecStructure = record
       ; BM                        = d-BaseFunctionality
       ; K'                        = d-KeyRegistration
       ; KF                        = d-KeyRegistrationFunctionality
-      -- The pinned spec's vote rule asks this static oracle, which cannot
-      -- read the state of a validation functionality.  The verifier runs the
-      -- validation machine (Leios.Ledger.Validation) beside Linear Leios
-      -- instead, and checks the EB of every vote against it there (see
-      -- LinearLeiosStack); here every EB counts as validated.
-      ; isValidityChecked         = λ _ _ → ⊤
-      ; isValidityChecked?        = λ _ _ → yes tt
       -- The ledger's committee, for the stake distribution in force.
       ; inCommittee               = LV.inCommitteeFrom committee
       ; inCommittee?              = LV.inCommitteeFrom? committee

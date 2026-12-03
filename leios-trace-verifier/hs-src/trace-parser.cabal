@@ -1,4 +1,4 @@
-cabal-version:      2.4
+cabal-version:      3.0
 name:               trace-parser
 version:            0.1.0.0
 synopsis:
@@ -80,6 +80,27 @@ executable linear-leios-trace-verifier-chain
     default-language: Haskell2010
     ghc-options:      -Wall -Werror -rtsopts
 
+executable linear-leios-ledger-replay
+    import: globalOptions
+    main-is: Main.hs
+    hs-source-dirs: app/ledger-replay
+    other-modules: Node
+    build-depends:
+      , aeson
+      , bytestring
+      , cardano-api
+      , cardano-crypto-class
+      , cardano-ledger-core
+      , cardano-ledger-conway
+      , cardano-ledger-shelley
+      , cardano-slotting
+      , deepseq
+      , optparse-applicative
+      , microlens
+      , text
+      , trace-parser
+    ghc-options: -Wall -Werror -rtsopts
+
 test-suite test-trace-verifier
   type:                exitcode-stdio-1.0
   main-is:          Spec.hs
@@ -89,6 +110,7 @@ test-suite test-trace-verifier
                     Spec.ChainVerifier
                     Spec.Generated
                     Spec.Golden
+                    Spec.LedgerReplay
                     Spec.Scenario
                     Spec.Transition
   hs-source-dirs:     test
@@ -107,21 +129,77 @@ test-suite test-trace-verifier
     , text
     , trace-parser
     , yaml
+    , aeson
+    , cardano-crypto-class
+    , cardano-ledger-core
+    , cardano-ledger-core:testlib
+    , cardano-ledger-alonzo
+    , plutus-ledger-api
+    , cardano-ledger-dijkstra
+    , cardano-ledger-shelley
+    , cardano-ledger-binary
+    , cardano-slotting
+    , cborg
+    , microlens
+    , cardano-strict-containers
+    , direct-sqlite
+    , temporary
   default-language:    Haskell2010
   ghc-options:      -Wall -Werror
 
 library
     import: globalOptions
-    hs-source-dirs: src
+    hs-source-dirs: src replay-src
     exposed-modules:
       LinearLeiosLib
       LinearLeiosChain
       LeadershipSchedule
+      LeiosLedgerCapture
+      LeiosLedgerReplay
+      LeiosLedgerGlobals
+      LeiosLedgerTrace
     build-depends:
       , base
       , bytestring
       , containers
       , leios-trace-hs
       , text
+      , aeson
+      , base16-bytestring
+      , cardano-crypto-class
+      , cardano-data
+      , cardano-ledger-allegra
+      , cardano-ledger-alonzo
+      , cardano-ledger-babbage
+      , cardano-ledger-binary
+      , cardano-ledger-conway
+      , cardano-ledger-core
+      , cardano-ledger-dijkstra
+      , cardano-ledger-shelley
+      , cardano-strict-containers
+      , cardano-slotting
+      , cborg
+      , data-default
+      , deepseq
+      , direct-sqlite
+      , microlens
+      , mtl
+      , small-steps
+      , tree-diff
+      , time
 -- This will be generated automatically when building with nix
     other-modules:
+      MAlonzo.Code.Ledger.Core.Foreign.API
+      MAlonzo.Code.Ledger.Dijkstra.Foreign.API
+      Test.Cardano.Ledger.Conformance.Orphans.Core
+      Test.Cardano.Ledger.Conformance.Orphans.Dijkstra
+      Test.Cardano.Ledger.Conformance.SpecTranslate.Base
+      Test.Cardano.Ledger.Conformance.SpecTranslate.Core
+      Test.Cardano.Ledger.Conformance.SpecTranslate.Dijkstra.Base
+      Test.Cardano.Ledger.Conformance.SpecTranslate.Dijkstra.Cert
+      Test.Cardano.Ledger.Conformance.SpecTranslate.Dijkstra.Deleg
+      Test.Cardano.Ledger.Conformance.SpecTranslate.Dijkstra.GovCert
+      Test.Cardano.Ledger.Conformance.SpecTranslate.Dijkstra.Ledger
+      Test.Cardano.Ledger.Conformance.SpecTranslate.Dijkstra.Pool
+      Test.Cardano.Ledger.Conformance.SpecTranslate.Dijkstra.Utxo
+      Test.Cardano.Ledger.Conformance.Utils

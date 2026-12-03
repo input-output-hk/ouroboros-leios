@@ -19,6 +19,7 @@ library
     import:           warnings
     exposed-modules:
         ChainEvents
+        LedgerReplayTypes
         LeiosConfig
         LeiosEvents
         LeiosTopology

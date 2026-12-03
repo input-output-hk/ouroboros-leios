@@ -143,6 +143,8 @@ isLeiosActivity :: ChainEvent -> Bool
 isLeiosActivity ev = case ev of
   CEBForged{} -> True
   CEBAcquired{} -> True
+  CEBTxsAcquired{} -> True
+  CEBValidated{} -> True
   CAnnouncementAccepted{} -> True
   CVoted{} -> True
   CVoteAcquired{} -> True

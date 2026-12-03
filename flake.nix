@@ -18,7 +18,7 @@
 
     iogx.url = "github:input-output-hk/iogx";
 
-    leios-spec.url = "github:input-output-hk/ouroboros-leios-formal-spec?rev=e13c3547dbc1d5a6706faa0c8d289837fa636345";
+    leios-spec.url = "github:input-output-hk/ouroboros-leios-formal-spec?rev=3fc35867d2d9efdc347e43f410f2e39fcc1f9c01";
 
     # The Praos formal spec, used by leios-trace-verifier's Leios.Base.Praos
     # to wrap the real Praos node as a Leios BaseMachine (see
@@ -33,6 +33,12 @@
     # transactions.  Built with our Agda toolchain (see nix/agda.nix).
     formal-ledger-src = {
       url = "github:IntersectMBO/formal-ledger-specifications/ec066122d49631e9846a0218100901aedd2c5cce";
+      flake = false;
+    };
+
+    # Native-to-spec translation for captured Dijkstra validation inputs.
+    cardano-ledger-replay-src = {
+      url = "github:IntersectMBO/cardano-ledger/9df9f98cce86c5f2195142b2c02dd9b39dd9dc7c";
       flake = false;
     };
 

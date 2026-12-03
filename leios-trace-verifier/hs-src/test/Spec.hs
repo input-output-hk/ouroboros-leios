@@ -6,6 +6,7 @@ import Spec.ChainEvents (chainEvents)
 import Spec.ChainSegments (chainSegments)
 import Spec.ChainVerifier (chainVerifier)
 import Spec.Golden (golden)
+import Spec.LedgerReplay (ledgerReplay)
 import Test.Hspec (describe, hspec)
 
 -- | Test the trace verifier.
@@ -18,3 +19,4 @@ main =
     describe "node.log chain events" chainEvents
     describe "chain verifier" chainVerifier
     describe "chain segments" chainSegments
+    ledgerReplay
