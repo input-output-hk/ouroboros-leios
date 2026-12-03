@@ -131,6 +131,23 @@ adoptedPastAnnouncer =
     <> adopt "rb2" 2 (Just "rb1")
     <> [CSlot s | s <- [3 .. 8]]
 
+-- | A slot battle: the announcer is adopted, then a competing ranking block of
+--   the same slot that announces nothing wins and heads the chain.  Nothing
+--   is then votable.  Without the log's tie between ranking block and EB, the
+--   slot alone credits the winner with the loser's EB, and abstaining fails.
+slotBattleLost :: Bool -> [ChainEvent]
+slotBattleLost linked =
+  [ CSlot 0
+  , CSlot 1
+  , CAnnouncementAccepted "eb" 1
+  , CEBAcquired "eb" 1
+  ]
+    <> [CRBAnnounces "rb1a" (Just "eb") | linked]
+    <> adopt "rb1a" 1 Nothing
+    <> [CRBAnnounces "rb1b" Nothing | linked]
+    <> adopt "rb1b" 1 Nothing
+    <> [CSlot s | s <- [2 .. 8]]
+
 -- | A repeat vote far from the original, and the bounded window a windowed verifier
 --   would see when it reaches slot 20: overlap is 4, so the window starts at 16 and
 --   contains neither the announcement nor the first vote.
@@ -287,6 +304,10 @@ chainVerifier = do
       fromLog adoptedAtAnnouncer `shouldNotBe` "ok"
     it "closes the window when the tip moves past the announcer" $
       fromLog adoptedPastAnnouncer `shouldBe` "ok"
+    it "owes no vote when the slot battle's winner announces nothing" $
+      fromLog (slotBattleLost True) `shouldBe` "ok"
+    it "falls back to the slot when the log does not tie RB and EB" $
+      fromLog (slotBattleLost False) `shouldNotBe` "ok"
     it "refuses a repeat vote in the slot after the legal one" $
       fromLog votedTwice `shouldNotBe` "ok"
     it "refuses a repeat vote long after the legal one" $

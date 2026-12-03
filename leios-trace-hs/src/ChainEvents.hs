@@ -16,13 +16,23 @@
 --   therefore a stateful fold maintaining two maps:
 --
 --     * election slot -> ebHash            (from @AnnouncementAccepted@; in
---       Linear Leios the announcing RB and its EB share the election slot)
+--       Linear Leios the announcing RB and its EB share the election slot.
+--       11.2.3 nodes no longer trace it, and nothing in their log ties an
+--       adopted RB to its EB when it is adopted.  The first EB header a peer
+--       announces for a slot stands in, since headers precede their RB, and
+--       @EbValidated@, which the node logs only for the EB of the RB it
+--       adopted, corrects it after a slot battle.)
 --     * rbHash -> slot                     (from @AddedToCurrentChain@ and
 --       @SwitchedToAFork@, the two ways ChainDB reports a new selection; both
 --       carry the adopted tip in @newtip@, and a node votes on the RB it
 --       selected however it came to select it)
 --
---   composed at each vote event to resolve rbHash -> (ebHash, ebSlot).
+--   composed at each vote event to resolve rbHash -> (ebHash, ebSlot).  In a
+--   slot battle two RBs share the election slot, so where the log names pools
+--   (@electionPool@ in the announcement, @newSuffixSelectView.issuerHash@ at
+--   adoption) the parse ties each adopted tip to its own EB, or to none, and
+--   says so in 'CRBAnnounces'; that tie overrides the slot.  A
+--   vote that names its EB itself (@LeiosVoted@ from 11.2.3 on) needs neither.
 --   Unresolvable votes (linkage missing, e.g. truncated log prefix) are
 --   dropped rather than guessed.
 --
@@ -40,6 +50,7 @@ import Data.Aeson.Types (Parser, parseMaybe)
 import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Data.List (mapAccumL)
 import qualified Data.Map.Strict as Map
+import qualified Data.Set as Set
 import Data.Maybe (mapMaybe, maybeToList)
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -94,6 +105,15 @@ data ChainEvent
     --   single reading would be a guess at what it saw. Emitted immediately before
     --   the slot tick that closes the slot it describes.
     CMempoolRange !Word64 !Word64
+  | -- | Which EB an adopted ranking block announces, if any (RB hash, EB hash).
+    --   Emitted just before the block's 'CAdopted', and late should the
+    --   announcement arrive after the block, where the log decides it: the
+    --   announcement names the pool that won the election slot
+    --   (@electionPool@) and the adoption names the tip's issuer
+    --   (@newSuffixSelectView.issuerHash@).  In a slot battle both RBs share the
+    --   slot, so the slot alone cannot say which EB the winner announces; where
+    --   the log does not decide it, the verifier falls back to the slot.
+    CRBAnnounces !Text !(Maybe Text)
   | -- | A selection event without its headers: the node logs ChainDB at a
     --   detail below @DDetailed@, which the Praos layer cannot work from.
     CUndetailed
@@ -103,14 +123,19 @@ data ChainEvent
 --   for the vote-resolution maps, or an RB-keyed vote awaiting resolution.
 data Raw
   = RawEvent !ChainEvent
-  | -- | announcement accepted: election slot, ebHash
-    RawAnn !Word64 !Text
-  | -- | a new selection: the tip (rbHash, slot) and, at @DDetailed@, the
-    --   adopted headers (hash, slot, block number), oldest first.  Records
-    --   rbHash -> slot for vote resolution and feeds the Praos node.
-    RawSel !Text !Word64 !(Maybe [(Text, Word64, Word64)])
-  | -- | vote (True = cast by the SUT, False = acquired from a peer): rbHash
-    RawVote !Bool !Text
+  | -- | announcement accepted: election slot, ebHash, and the pool that won
+    --   the election slot where the trace names it.
+    RawAnn !Word64 !Text !(Maybe Text)
+  | -- | an EB header received from a peer (11.2.3): election slot, ebHash.
+    RawHdr !Word64 !Text
+  | -- | a new selection: the tip (rbHash, slot), the tip's issuer where the
+    --   trace names it, and, at @DDetailed@, the adopted headers (hash, slot,
+    --   block number), oldest first.  Records rbHash -> slot for vote
+    --   resolution and feeds the Praos node.
+    RawSel !Text !Word64 !(Maybe Text) !(Maybe [(Text, Word64, Word64)])
+  | -- | vote (True = cast by the SUT, False = acquired from a peer): rbHash,
+    --   and the voted EB (ebHash, slot) where the trace names it.
+    RawVote !Bool !Text !(Maybe (Text, Word64))
   | -- | deliberate abstention: ebHash, election slot, reason. EB-keyed.
     RawNotVoted !Text !Word64 !Text
   | -- | a mempool size reading in bytes, absolute rather than a delta.
@@ -128,10 +153,21 @@ data LinkState = LinkState
   --   stood when that slot began counts as one of its readings.
   , lsChain :: !(Map.Map Word64 Text)
   -- ^ The selected chain as far as the log has shown it, by block number.
+  , lsHdrSeen :: !(Set.Set Text)
+  -- ^ EBs whose header a peer has announced (11.2.3 logs).
+  , lsAnnByPool :: !(Map.Map (Word64, Text) Text)
+  -- ^ (election slot, winning pool) -> ebHash, where the announcement names
+  --   the pool.
+  , lsEbByRb :: !(Map.Map Text (Maybe Text))
+  -- ^ The EB each adopted RB announces, where the log decides it.
+  , lsRbByPool :: !(Map.Map (Word64, Text) Text)
+  -- ^ (slot, issuer) -> rbHash of the adopted tips whose issuer is known, so
+  --   that an announcement arriving after its RB still links to it.
   }
 
 emptyLinkState :: LinkState
-emptyLinkState = LinkState Map.empty Map.empty Nothing Nothing Map.empty
+emptyLinkState =
+  LinkState Map.empty Map.empty Nothing Nothing Map.empty Set.empty Map.empty Map.empty Map.empty
 
 -- | Parse a whole node.log, keeping only the Leios events and preserving order.
 --
@@ -163,29 +199,82 @@ parseNodeLog =
           }
       , []
       )
-    RawAnn slot ebHash ->
-      ( st{lsEbBySlot = Map.insert slot ebHash (lsEbBySlot st)}
-      , [CAnnouncementAccepted ebHash slot]
-      )
-    RawSel tipHash tipSlot Nothing ->
+    -- Every peer announces the EB's header; the first is when the node received
+    -- it.  In a slot battle several EBs share a slot, so this says nothing about
+    -- which one the chain announces.
+    RawHdr slot ebHash
+      | Set.member ebHash (lsHdrSeen st) -> (st, [])
+      | Map.member slot (lsEbBySlot st) ->
+          (st{lsHdrSeen = Set.insert ebHash (lsHdrSeen st)}, [CEBAcquired ebHash slot])
+      | otherwise ->
+          ( st
+              { lsHdrSeen = Set.insert ebHash (lsHdrSeen st)
+              , lsEbBySlot = Map.insert slot ebHash (lsEbBySlot st)
+              }
+          , [CAnnouncementAccepted ebHash slot]
+          )
+    RawAnn slot ebHash mPool ->
+      let fresh = Map.lookup slot (lsEbBySlot st) /= Just ebHash
+          st1 =
+            st
+              { lsEbBySlot = Map.insert slot ebHash (lsEbBySlot st)
+              , lsAnnByPool = maybe id (\p -> Map.insert (slot, p) ebHash) mPool (lsAnnByPool st)
+              }
+          -- The RB of this pool and slot was adopted before its announcement.
+          late = do
+            p <- mPool
+            rb <- Map.lookup (slot, p) (lsRbByPool st)
+            if Map.lookup rb (lsEbByRb st) == Just (Just ebHash) then Nothing else Just rb
+       in ( maybe st1 (\rb -> st1{lsEbByRb = Map.insert rb (Just ebHash) (lsEbByRb st1)}) late
+          , [CAnnouncementAccepted ebHash slot | fresh]
+              <> [CRBAnnounces rb (Just ebHash) | rb <- maybeToList late]
+          )
+    RawSel tipHash tipSlot _ Nothing ->
       ( st{lsSlotByRb = Map.insert tipHash tipSlot (lsSlotByRb st)}
       , [CUndetailed, CNewTip tipHash tipSlot]
       )
-    RawSel tipHash tipSlot (Just hdrs) ->
+    RawSel tipHash tipSlot mIssuer (Just hdrs) ->
       let (chain', adopted) = adopt (lsChain st) hdrs
           slots = foldr (\(h, s, _) -> Map.insert h s) (lsSlotByRb st) hdrs
-       in ( st{lsSlotByRb = Map.insert tipHash tipSlot slots, lsChain = chain'}
-          , adopted <> [CNewTip tipHash tipSlot]
+          -- Only the tip's issuer is known; the other headers keep the slot rule.
+          issuerOf h = if h == tipHash then mIssuer else Nothing
+          links = Map.fromList [(h, m) | (h, s, _) <- hdrs, Just m <- [announces st s (issuerOf h)]]
+          withLinks = concatMap withLink adopted
+          withLink ev@(CAdopted h _ _) = [CRBAnnounces h m | Just m <- [Map.lookup h links]] <> [ev]
+          withLink ev = [ev]
+       in ( st
+              { lsSlotByRb = Map.insert tipHash tipSlot slots
+              , lsChain = chain'
+              , lsEbByRb = Map.union links (lsEbByRb st)
+              , lsRbByPool = maybe id (\p -> Map.insert (tipSlot, p) tipHash) mIssuer (lsRbByPool st)
+              }
+          , withLinks <> [CNewTip tipHash tipSlot]
           )
-    RawVote ours rbHash ->
+    RawVote ours _ (Just (ebHash, slot)) ->
+      (st, [(if ours then CVoted else CVoteAcquired) ebHash slot])
+    RawVote ours rbHash Nothing ->
       ( st
       , maybeToList $ do
           slot <- Map.lookup rbHash (lsSlotByRb st)
-          ebHash <- Map.lookup slot (lsEbBySlot st)
+          ebHash <- case Map.lookup rbHash (lsEbByRb st) of
+            Just (Just eb) -> Just eb
+            _ -> Map.lookup slot (lsEbBySlot st)
           pure $ (if ours then CVoted else CVoteAcquired) ebHash slot
       )
     RawNotVoted ebHash slot reason ->
       (st, [CNotVoted ebHash slot reason])
+
+-- | The EB the RB of this slot and issuer announces, where the log decides
+--   it: 'Just' the answer, 'Nothing' at all for the RB announcing nothing.  It
+--   decides when the issuer is known and some announcement of the slot names
+--   its pool; then an RB whose pool announced nothing there announces nothing,
+--   as the loser's competitor does in a slot battle.
+announces :: LinkState -> Word64 -> Maybe Text -> Maybe (Maybe Text)
+announces st slot mIssuer = do
+  p <- mIssuer
+  case Map.lookupGE (slot, T.empty) (lsAnnByPool st) of
+    Just ((s, _), _) | s == slot -> Just (Map.lookup (slot, p) (lsAnnByPool st))
+    _ -> Nothing
 
 -- | Adopt headers, oldest first, into the selected chain: the first replaces
 --   the chain from its block number on (a fork switch rolls back to there) and
@@ -220,13 +309,18 @@ pRaw = withObject "logline" $ \o -> do
     "Consensus.LeiosKernel.BlockAcquired" ->
       RawEvent <$> (CEBAcquired <$> d .: "ebHash" <*> d .: "ebSlot")
     "Consensus.LeiosKernel.AnnouncementAccepted" ->
-      RawAnn <$> d .: "electionSlot" <*> d .: "ebHash"
-    "Consensus.LeiosKernel.Voted" -> do
-      v <- d .: "vote"
-      RawVote True <$> v .: "rbHash"
-    "Consensus.LeiosKernel.VoteAcquired" -> do
-      v <- d .: "vote"
-      RawVote False <$> v .: "rbHash"
+      RawAnn <$> d .: "electionSlot" <*> d .: "ebHash" <*> d .:? "electionPool"
+    -- 11.2.3 no longer traces AnnouncementAccepted.  A peer's announcement
+    -- delivers the EB header; validation names the EB the chain head announces.
+    "LeiosNotify.Remote.Receive.BlockAnnouncement" -> do
+      m <- d .: "msg"
+      RawHdr <$> m .: "ebSlot" <*> m .: "ebHash"
+    "Consensus.LeiosKernel.EbValidated" ->
+      RawAnn <$> d .: "ebSlot" <*> d .: "ebHash" <*> pure Nothing
+    "Consensus.LeiosKernel.Voted" -> vote True d
+    "Consensus.LeiosKernel.VoteAcquired" -> vote False d
+    -- 11.2.3 moved received votes to the peer namespace.
+    "Consensus.LeiosPeer.VoteAcquired" -> vote False d
     "Consensus.LeiosKernel.NotVoted" ->
       RawNotVoted <$> d .: "ebHash" <*> d .: "ebSlot" <*> d .: "reason"
     "Mempool.AddedTx" -> mempoolBytes d
@@ -253,6 +347,15 @@ pRaw = withObject "logline" $ \o -> do
         _ -> fail "unhandled LeiosKernel kind"
     _ -> fail "unhandled ns"
 
+-- | An RB-keyed vote, cast (True) or received.  From 11.2.3 on, @LeiosVoted@
+--   also names the voted EB in @ebHash@ and @ebSlot@ beside the vote.
+vote :: Bool -> Object -> Parser Raw
+vote ours d = do
+  v <- d .: "vote"
+  ebHash <- d .:? "ebHash"
+  ebSlot <- d .:? "ebSlot"
+  RawVote ours <$> v .: "rbHash" <*> pure ((,) <$> ebHash <*> ebSlot)
+
 -- | The mempool size after a change, shared by the two Mempool traces.
 mempoolBytes :: Object -> Parser Raw
 mempoolBytes d = do
@@ -265,8 +368,10 @@ selection :: Object -> Parser Raw
 selection d = do
   tip <- d .: "newtip"
   (h, s) <- maybe (fail "unparseable newtip") pure (parseTip tip)
+  view <- d .:? "newSuffixSelectView"
+  issuer <- maybe (pure Nothing) (.:? "issuerHash") view
   hdrs <- d .:? "headers"
-  RawSel h s <$> traverse (mapM header) hdrs
+  RawSel h s issuer <$> traverse (mapM header) hdrs
 
 -- | One adopted header: hash, slot and block number, which the node renders
 --   as decimal strings.  The node renders the hash with its own quotes around

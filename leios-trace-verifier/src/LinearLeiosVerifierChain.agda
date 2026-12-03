@@ -41,6 +41,7 @@ module LinearLeiosVerifierChain where
     CAdopted              : RBId → SlotNo → Maybe RBId → ChainEvent
     CNewTip               : RBId → SlotNo → ChainEvent
     CMempoolRange         : Bytes → Bytes → ChainEvent
+    CRBAnnounces          : RBId → Maybe EBId → ChainEvent
     CUndetailed           : ChainEvent
 
   {-# FOREIGN GHC import qualified ChainEvents #-}
@@ -57,6 +58,7 @@ module LinearLeiosVerifierChain where
         | ChainEvents.CAdopted
         | ChainEvents.CNewTip
         | ChainEvents.CMempoolRange
+        | ChainEvents.CRBAnnounces
         | ChainEvents.CUndetailed
         ) #-}
 
@@ -301,6 +303,10 @@ module LinearLeiosVerifierChain where
               tipNow      : Maybe RBId
               -- The EB each ranking block announces, by its election slot.
               annBySlot   : AssocList SlotNumber EBId
+              -- The EB a ranking block announces, by its hash, where the log
+              -- decides it.  It overrides the slot: in a slot battle two
+              -- ranking blocks share the slot, and at most one announces it.
+              annByRb     : AssocList RBId (Maybe EBId)
               -- The EB the chain head announced when the slot opened: the one a
               -- vote of the slot can be for.
               headEB      : Maybe EBId
@@ -368,11 +374,18 @@ module LinearLeiosVerifierChain where
       tipTreeHash : Accumulator → Hash
       tipTreeHash a = maybe (treeHash a) genesisHash (tipNow a)
 
-      -- The ranking block of a slot: it announces the EB of its election slot,
-      -- if any.  The log does not say what else it carries.
-      rbAt : Accumulator → SlotNumber → RankingBlock
-      rbAt a sl = record
-        { announcedEB = ebHash <$> annBySlot a ⁉ sl
+      -- The EB a ranking block announces: the one the log ties to the block,
+      -- else that of its election slot, if any.
+      announced : Accumulator → RBId → SlotNumber → Maybe EBId
+      announced a h sl = case annByRb a ⁉ h of λ where
+        (just m) → m
+        nothing  → annBySlot a ⁉ sl
+
+      -- The ranking block with this hash and slot.  The log does not say what
+      -- else it carries.
+      rbAt : Accumulator → RBId → SlotNumber → RankingBlock
+      rbAt a h sl = record
+        { announcedEB = ebHash <$> announced a h sl
         ; txsOrEbCert = inj₁ [] }
 
       -- The party the next block of a slot is minted as: the blocks of the slot
@@ -486,7 +499,7 @@ module LinearLeiosVerifierChain where
 
       -- The EB the head of the selected chain announces.
       headOf : Accumulator → Maybe EBId
-      headOf a = tipNow a >>= λ h → ids a ⁉ h >>= λ (sl , _) → annBySlot a ⁉ sl
+      headOf a = tipNow a >>= λ h → ids a ⁉ h >>= λ (sl , _) → announced a h sl
 
       -- An EB reaches the spec as its header ('EB-Blk' diffuses 'ebHeader'), and
       -- Slot ingestion records it in EBs' with the current slot: the slot' that
@@ -570,12 +583,16 @@ module LinearLeiosVerifierChain where
           nothing  →
             let sl  = primWord64ToNat s
                 p   = nextParty a sl
-                blk = mkPraosBlock (maybe (treeHash a) genesisHash mp) sl (rbAt a sl) p
+                blk = mkPraosBlock (maybe (treeHash a) genesisHash mp) sl (rbAt a h sl) p
                 a′  = record a { ids = (h , (sl , p)) ∷ ids a }
             in case forgedRB a of λ where
                  nothing  → (record a′ { inbox = blk ∷ inbox a } , [])
                  (just _) → (record a′ { late = blk ∷ late a } , [])
       traceEvent→action a (CNewTip h _) = (record a { tipNow = just h } , [])
+      -- The log ties the ranking block to the EB it announces, or to none.
+      -- It precedes the block's 'CAdopted'; arriving later, it corrects the
+      -- chain head from the next slot on.
+      traceEvent→action a (CRBAnnounces h m) = (record a { annByRb = (h , m) ∷ annByRb a } , [])
       -- A deliberate, protocol-legal abstention the node logged. It drives no
       -- state: VT-Role and No-VT-Role decide against the selected chain.
       traceEvent→action a (CNotVoted _ _ _) = (a , [])
@@ -627,7 +644,7 @@ module LinearLeiosVerifierChain where
         { EB-refs = [] ; EB-received = [] ; FFD-blks = [] ; curSlot = st
         ; started = false ; memRange = nothing ; forgedEB = nothing ; votedEB = nothing
         ; ids = [] ; inbox = [] ; late = [] ; forgedRB = nothing ; tipNow = nothing
-        ; annBySlot = [] ; headEB = nothing }
+        ; annBySlot = [] ; annByRb = [] ; headEB = nothing }
 
       -- What the stream reports, per slot tick read and once more at the end of
       -- the input: the number of items the event yielded, and the verdict so far.
