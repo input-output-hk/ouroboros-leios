@@ -83,15 +83,6 @@ let
     # The node release builds with GHC 9.6.7; its ledger needs -fno-spec-eval,
     # which GHC 9.10.1 lacks.
     compiler-nix-name = lib.mkDefault "ghc967";
-    modules = [
-      {
-        # cardano-rpc (a subdir of the cardano-api pin) depends on
-        # proto-lens-protobuf-types, whose Setup.hs runs protoc at build time.
-        packages.proto-lens-protobuf-types.components.library.build-tools = [
-          pkgsTv.buildPackages.protobuf
-        ];
-      }
-    ];
     shell = {
       withHoogle = false;
       tools = {
