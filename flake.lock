@@ -605,11 +605,11 @@
         "utils": "utils_2"
       },
       "locked": {
-        "lastModified": 1796332849,
-        "narHash": "sha256-yCyGn/HQrUgle4zpPZKJx23Mz4RZOZe1M57uF0FVWd0=",
+        "lastModified": 1796337992,
+        "narHash": "sha256-NRrdfqDMqh3DYRcVj0MUFg8GFw7tl88XzP046ES5RXQ=",
         "owner": "intersectmbo",
         "repo": "cardano-node",
-        "rev": "d3a0468d549b9a6fdb71b6d6b1ce8eada66a3724",
+        "rev": "2570ee812fa2b9b604d09c09d0b75f2257ea2ae8",
         "type": "github"
       },
       "original": {
