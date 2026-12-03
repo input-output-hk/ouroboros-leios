@@ -5,7 +5,7 @@ We are using the ouroboros-leios repository to cut releases on preliminary versi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 As a minor extension, we may also keep `UNRELEASED` changes on top of it.
 
-## UNRELEASED rc-2026w49
+## rc-2026w49 - 2026-12-03
 
 Contains all production-grade features, while some of the Leios/Dijkstra work in still in-review. Built from the `leios-main` branch of each repository. It no longer carries the prototype's wire and certificate formats, so it requires a respin.
 
@@ -23,7 +23,7 @@ Contains all production-grade features, while some of the Leios/Dijkstra work in
 - `cardano-cli` queries `leios-committee` and `pool-state`, and `stake-pool bls-registration-certificate` takes a pool's parameters from a node [cli#1478](https://github.com/IntersectMBO/cardano-cli/pull/1478), [cli#1490](https://github.com/IntersectMBO/cardano-cli/pull/1490)
 - `cardano-cli node key-gen-BLS` writes to stdout [cli#1514](https://github.com/IntersectMBO/cardano-cli/pull/1514)
 - The node no longer exits with an error from the ledger metrics tracer on shutdown [node#6782](https://github.com/IntersectMBO/cardano-node/pull/6782)
-- Plutus 1.73, with the full PlutusV4 cost model of 369 parameters in the Dijkstra genesis, where it took the first 251 before [api#1433](https://github.com/IntersectMBO/cardano-api/pull/1433), [ledger@fa5547e6f3](https://github.com/IntersectMBO/cardano-ledger/commit/fa5547e6f32509839e725f82f8b4e7edd0d1be63)
+- Plutus 1.73, with the full PlutusV4 cost model of 369 parameters in the Dijkstra genesis [api#1433](https://github.com/IntersectMBO/cardano-api/pull/1433), [ledger@fa5547e6f3](https://github.com/IntersectMBO/cardano-ledger/commit/fa5547e6f32509839e725f82f8b4e7edd0d1be63)
 - `tx-firehose` and `mempool-monitor` are built from `leios-main` too
 
 ### Configuration compared to the prototype
