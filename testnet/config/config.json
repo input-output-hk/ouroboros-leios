@@ -7,7 +7,7 @@
   "ConwayGenesisFile": "conway-genesis.json",
   "ConwayGenesisHash": "7e237f0c935539f5571297e3171946dd83929719496cbf51d0dab814a47ae0de",
   "DijkstraGenesisFile": "dijkstra-genesis.json",
-  "DijkstraGenesisHash": "0ad166d4d1fc8260c29621dbe9e80e036aaebea21888e88508ad5d2ece1b4328",
+  "DijkstraGenesisHash": "cd9ee5313a1692e2839762048c2eada8e751ce577ef1d1fd964751a836a21ed4",
   "EgressBudgetMbps": 250,
   "ExperimentalHardForksEnabled": true,
   "ExperimentalProtocolsEnabled": true,
