@@ -5,6 +5,20 @@ We are using the ouroboros-leios repository to cut releases on preliminary versi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 As a minor extension, we may also keep `UNRELEASED` changes on top of it.
 
+## rc-2026w49a - 2026-12-04
+
+A small patch release on top of w49 that patches the Node-to-Client v23 API to support the new queries.
+
+> [!NOTE]
+>
+> No state wipe and no respin: chain, database and wire formats are unchanged from w49.
+
+- `cardano-cli query pool-state`, `pool-params` and `leios-committee`, and `stake-pool bls-registration-certificate` reading a pool's parameters from a node, no longer fail with `Unsupported feature for the node-to-client protocol version` [consensus@9a86feebb6](https://github.com/IntersectMBO/ouroboros-consensus/commit/9a86feebb6e95625f5f0acf8d60a82a989ead3a4)
+
+### Known issues
+
+- `cardano-cli stake-pool bls-registration-certificate` with `--current-params` prints `Old BLS key: none (first registration)` for a pool that already has a BLS key; the certificate it writes is correct.
+
 ## rc-2026w49 - 2026-12-03
 
 Contains all production-grade features, while some of the Leios/Dijkstra work in still in-review. Built from the `leios-main` branch of each repository. It no longer carries the prototype's wire and certificate formats, so it requires a respin.
