@@ -12,6 +12,7 @@ Single source of truth for the plans below. Per plan:
   name, title       labels for the plan switch and the 3D view
   color             accent | dawn | blue | violet | ok
   current           id of the step active on the network; earlier steps are accomplished
+                    (the first plan is the tab shown on page load)
   steps             in order; txs = EB txs (kB), steps = Plutus steps (G), diff = L_diff (s),
                     optional per-step color
 
@@ -19,11 +20,21 @@ Edits in the page are not saved; change the plans here.
 */}
 
 export const plans = {
+  wind: {
+    name: "Wind phase",
+    title: "Musashi dojo Wind phase sweep",
+    color: "blue",
+    current: "W1",
+    steps: [
+      { id: "W1", txs: 260, steps: 200, diff: 7, refScriptBytes: 1048576 },
+      { id: "W2", txs: 2000, steps: 600, diff: 7 },
+    ],
+  },
   dojo: {
-    name: "Musashi dojo",
+    name: "Fire phase",
     title: "Musashi dojo Fire phase sweep",
     color: "violet",
-    current: "F3",
+    current: "F5",
     steps: [
       { id: "F1", txs: 260, steps: 200, diff: 7, refScriptBytes: 1048576 },
       { id: "F2", txs: 2000, steps: 200, diff: 7, refScriptBytes: 1048576 },
