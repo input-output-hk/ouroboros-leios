@@ -28,6 +28,11 @@ Every command in this guide uses `cardano-cli`, and the final step runs
   ```
 - **Installed the prebuilt binaries?** They are already on your `PATH` —
   nothing extra to do.
+
+You need **rc-2026w49a or later** for both. The BLS commands below query
+the node, and older versions fail with `Unsupported feature for the
+node-to-client protocol version`. Check with `cardano-cli version` and
+`cardano-node --version`.
 :::
 
 ## What you need first
@@ -142,9 +147,10 @@ cardano-cli dijkstra node key-gen-BLS \
   --signing-key-file bls.skey
 ```
 
-The scheme is BLS12-381 in its *minimal signature size* variant, so the
-verification key is 96 bytes (in G2) and a signature is 48 bytes (in G1).
-You can see that in the key file's envelope type:
+The scheme is BLS12-381 in its *minimal signature size* variant. Keys and
+signatures are encoded uncompressed, so the verification key is 192 bytes
+(in G2) and a signature is 96 bytes (in G1). You can see the scheme in the
+key file's envelope type:
 
 ```shell
 jq -r .type bls.vkey
@@ -227,9 +233,9 @@ cardano-cli dijkstra stake-pool registration-certificate \
 
 :::info What the BLS key does once it is on-chain
 The registration certificate carries your BLS verification key and its
-proof of possession (96 + 48 bytes on top of an ordinary registration).
-The ledger stores the key together with **the epoch you registered it in**,
-and that pair is what the Leios committee is drawn from — see
+proof of possession (192 + 96 bytes on top of an ordinary registration).
+The ledger checks the proof and stores the key together with **the epoch it
+was registered in**, and that pair is what the Leios committee is drawn from — see
 [Verify your BLS key](#verify-your-bls-key) and
 [Rotate your BLS key](#rotate-your-bls-key) below.
 
@@ -343,6 +349,61 @@ cardano-cli dijkstra query stake-address-info --address "$STAKE_ADDR"
 
 If both look right, your pool is registered.
 
+## Add a BLS key to an existing pool
+
+A pool registered before the Dijkstra era, or without a key, has none.
+`stake-pool bls-registration-certificate` writes a registration
+certificate that keeps your pool's parameters exactly as the ledger holds
+them and only adds the BLS key and its proof of possession, so you cannot
+accidentally change your pledge, relays or metadata:
+
+```shell
+cardano-cli dijkstra stake-pool bls-registration-certificate online \
+  --stake-pool-id "$POOL_ID" \
+  --current-params \
+  --bls-signing-key-file bls.skey \
+  --out-file bls-reg.cert
+```
+
+`online` reads the parameters from your node. If you already submitted a
+parameter update that has not taken effect yet, use `--pending-params`
+instead of `--current-params` to build on that one.
+
+Check the certificate before submitting it. Every field should match
+`query pool-state`, with the new `bls key` added:
+
+```shell
+cardano-cli debug certificate view --certificate-file bls-reg.cert
+```
+
+Submit it like the registration above, signed with the payment, stake
+(owner) and cold keys. It is an update of an existing pool, so no deposit
+is charged, only the fee:
+
+```shell
+TXIN=$(cardano-cli dijkstra query utxo --address "$(cat payment.addr)" | jq -r 'keys[0]')
+
+cardano-cli dijkstra transaction build \
+  --tx-in "$TXIN" \
+  --change-address "$(cat payment.addr)" \
+  --certificate-file bls-reg.cert \
+  --out-file bls-reg-tx.raw
+
+cardano-cli dijkstra transaction sign \
+  --tx-body-file bls-reg-tx.raw \
+  --signing-key-file payment.skey \
+  --signing-key-file stake.skey \
+  --signing-key-file cold.skey \
+  --out-file bls-reg-tx.signed
+
+cardano-cli dijkstra transaction submit --tx-file bls-reg-tx.signed
+```
+
+:::note Known issue
+The command prints `Old BLS key: none (first registration)` even when your
+pool already has a key. The certificate it writes is correct.
+:::
+
 ## Verify your BLS key
 
 `query pool-state` reports a pool as ledger **state**, so alongside pledge,
@@ -350,24 +411,21 @@ cost and margin you get your BLS key and the epoch it was registered in:
 
 ```shell
 cardano-cli dijkstra query pool-state --stake-pool-id "$POOL_ID" \
-  | jq '.[].poolParams.spsBlsKey'
+  | jq '.[].blsKey'
 ```
 
 ```json
 {
-  "bksKey": {
-    "blsPubKey": "99786f625a1c9973d15990047f23120c0c1f9fa801b31ce24144...",
-    "blsPossessionProof": "98f08ec21b63e8f7cbf042dd4df9c1527f1d14cc973c..."
-  },
-  "bksRegisteredIn": 0
+  "bksKey": "0f99dddeca10cf83ad82368b20179b227bb9b5f8cb0ecd991a70bb4f6416...",
+  "bksRegisteredIn": 10
 }
 ```
 
 Two things to check:
 
-- `blsPubKey` matches the key you registered. Compare it against your own
+- `bksKey` matches the key you registered. Compare it against your own
   file — `bls.vkey` stores the key CBOR-wrapped, so strip the 4-character
-  `5860` header before comparing:
+  `58c0` header before comparing:
 
   ```shell
   jq -r .cborHex bls.vkey | cut -c5-
@@ -376,18 +434,38 @@ Two things to check:
 - `bksRegisteredIn` is the epoch the ledger stamped your key with. This is
   **not** decoration: it is what key expiry is measured from, so note it.
 
-A `null` here means the pool is registered but has **no** BLS key — it can
-win blocks but can never vote on endorser blocks.
+There is no proof of possession here: the ledger checks it when it
+accepts the certificate and drops it when the key takes effect.
+
+A `null` here means the pool has **no** BLS key — it can win blocks but can
+never vote on endorser blocks. Right after submitting, that is expected:
+a pool's new parameters wait in `futureStakePoolParams` until the next
+epoch boundary, and that is where to find your key in the meantime:
+
+```shell
+cardano-cli dijkstra query pool-state --stake-pool-id "$POOL_ID" \
+  | jq '.[].futureStakePoolParams.blsKey'
+```
+
+A pending update is kept as the certificate carried it, so this one does
+show the proof of possession:
+
+```json
+{
+  "blsPubKey": "0f99dddeca10cf83ad82368b20179b227bb9b5f8cb0ecd991a70bb4f6416...",
+  "blsPossessionProof": "18a0dfc9082f218eea28e7dc7353b633a72f9776f3413d5ab6155db8..."
+}
+```
 
 ## See your pool on the Leios committee
 
 The committee is not a separate registry; it is derived from the stake
-snapshot at each epoch boundary. The rule (`selectLeiosCommittee`) is:
+snapshot at each epoch boundary. The rule is:
 
 1. take the pools in the snapshot, ordered by stake, descending
-2. keep the top `leiosCommitteeSize` of them — each gets seats weighted by
-   its stake
-3. offer a seat *its key* only while the key is still honoured, i.e. while
+2. keep the top `leiosCommitteeSize` of them — each gets a seat weighted
+   by its stake
+3. give a seat *its key* only while the key is still honoured, i.e. while
    `currentEpoch < bksRegisteredIn + maxKeyAge`
 
 Step 3 is the one to remember: an aged-out key does not lose you the seat,
@@ -395,51 +473,48 @@ it leaves you **seated but keyless** — holding committee weight you cannot
 vote with. That is worse than not being seated, because the seat is not
 reallocated to someone who could have used it.
 
-`query stake-snapshot` reports the committee itself, so none of this has
-to be reconstructed by hand:
+`query leios-committee` reports the committee voting in this epoch and the
+one drawn for the next:
 
 ```shell
-cardano-cli dijkstra query stake-snapshot --all-stake-pools \
-  | jq '.leiosCommittee'
+cardano-cli dijkstra query leios-committee
 ```
 
 ```json
-[
-  {
-    "poolId": "e0a714319812c3f773ba04ec5d6b3ffcd5aad85006805b047b082541",
-    "weight": { "numerator": 2, "denominator": 3 },
-    "key": { "bksKey": { "blsPubKey": "a5756554…", "blsPossessionProof": "8114c1b1…" },
-             "bksRegisteredIn": 191 },
-    "voting": true
-  }
-]
+{
+  "currentLeiosCommittee": [
+    {
+      "seatVKey": "0f99dddeca10cf83ad82368b20179b227bb9b5f8cb0ecd991a70...",
+      "seatWeight": { "numerator": 1256608125715, "denominator": 9189867357921 }
+    }
+  ],
+  "futureLeiosCommittee": [ ... ]
+}
 ```
 
 Seats appear in committee order, and a seat's position in the list is the
-index votes reference. Find yours by `poolId`:
+index votes reference. A seat names no pool, only its key, so find yours
+by your `bksKey`:
 
 ```shell
-cardano-cli dijkstra query stake-snapshot --all-stake-pools \
-  | jq --arg pool "$POOL_ID" '.leiosCommittee[] | select(.poolId == $pool)'
+KEY=$(jq -r .cborHex bls.vkey | cut -c5-)
+cardano-cli dijkstra query leios-committee \
+  | jq --arg key "$KEY" 'map_values(map(select(.seatVKey == $key)))'
 ```
 
-Read `key` and `voting` together — that pair is the whole point:
+- Your key in `currentLeiosCommittee`: you are seated and voting.
+- Your key only in `futureLeiosCommittee`: you vote from the next epoch.
+- Neither: your key is not registered or not yet in a snapshot, it aged
+  out, or your pool is not in the top `leiosCommitteeSize` by stake. A seat
+  with `"seatVKey": null` is a pool seated without a key.
 
-| `key` | `voting` | meaning |
-| --- | --- | --- |
-| present | `true` | seated and voting |
-| present | `false` | **seated but keyless** — your key aged out |
-| `null` | `false` | seated, but you never registered a key |
-
-No output at all means your pool did not make the top
-`leiosCommitteeSize` by stake this epoch.
-
-:::note Which snapshot this is
-`leiosCommittee` is the committee seated on the `set` snapshot — the one
-governing the *current* epoch, which is what the network is voting with
-right now. The per-pool `stakeMark` figures in the same output are the
-snapshot taken at the start of this epoch, so they tell you where you will
-rank when the committee is next reseated.
+:::note How long it takes
+A new BLS key takes three epoch boundaries to reach the voting committee.
+Submitted in epoch *e*, the update takes effect at the start of *e*+1, after
+that boundary's stake snapshot, so delegators get an epoch to react. The
+snapshot at the start of *e*+2 carries your key into
+`futureLeiosCommittee`, and from *e*+3 it is in `currentLeiosCommittee`
+and your node votes.
 :::
 
 ## Restart as block producer
@@ -513,7 +588,9 @@ Follow it with `docker logs -f leios-producer`.
 
 Once your pool is registered and your node is forging, you are a block
 producer on the testnet. Block production begins after the stake snapshot
-takes effect — roughly two epochs after registration.
+takes effect — roughly two epochs after registration. Voting on endorser
+blocks starts once your key is in `currentLeiosCommittee`, see
+[How long it takes](#see-your-pool-on-the-leios-committee).
 
 **Getting rewarded for it.** The
 [Rewards Program](./rewards-program.md) pays up to 100
@@ -534,31 +611,23 @@ and — as described above — your pool stays **seated but keyless**: it holds
 committee weight it cannot vote with. Nothing warns you; `bksRegisteredIn`
 simply stops being recent enough.
 
-Rotating is the same operation as registering: submit a fresh pool
-registration certificate carrying the new key. The ledger treats a
-registration for a pool that already exists as an **update**, and re-stamps
-`bksRegisteredIn` with the epoch the update takes effect in, which restarts
-the clock.
+Rotating is the same operation as
+[adding a key](#add-a-bls-key-to-an-existing-pool): submit a registration
+certificate for your pool carrying the new key. The ledger treats it as an
+**update** and re-stamps `bksRegisteredIn`, which restarts the clock.
 
 ```shell
-# 1. new key pair, kept beside the old one until the rotation is on-chain
+# 1. new key pair, kept beside the old one until the rotation is seated
 cardano-cli dijkstra node key-gen-BLS \
   --verification-key-file bls-new.vkey \
   --signing-key-file bls-new.skey
 
-# 2. re-register: every other field stays exactly as it was
-cardano-cli dijkstra stake-pool registration-certificate \
-  --cold-verification-key-file cold.vkey \
-  --vrf-verification-key-file vrf.vkey \
+# 2. same pool parameters, new BLS key
+cardano-cli dijkstra stake-pool bls-registration-certificate online \
+  --stake-pool-id "$POOL_ID" \
+  --current-params \
   --bls-signing-key-file bls-new.skey \
-  --pool-pledge 1000000000 \
-  --pool-cost 170000000 \
-  --pool-margin 0.05 \
-  --pool-reward-account-verification-key-file stake.vkey \
-  --pool-owner-stake-verification-key-file stake.vkey \
-  --pool-relay-ipv4 <YOUR_PUBLIC_IP> \
-  --pool-relay-port 3010 \
-  --out-file pool-rotate.cert
+  --out-file bls-rotate.cert
 
 # 3. submit it on its own (no stake-address certificate this time)
 TXIN=$(cardano-cli dijkstra query utxo --address "$(cat payment.addr)" | jq -r 'keys[0]')
@@ -566,44 +635,116 @@ TXIN=$(cardano-cli dijkstra query utxo --address "$(cat payment.addr)" | jq -r '
 cardano-cli dijkstra transaction build \
   --tx-in "$TXIN" \
   --change-address "$(cat payment.addr)" \
-  --certificate-file pool-rotate.cert \
-  --out-file pool-rotate.raw
+  --certificate-file bls-rotate.cert \
+  --out-file bls-rotate.raw
 
 cardano-cli dijkstra transaction sign \
-  --tx-body-file pool-rotate.raw \
+  --tx-body-file bls-rotate.raw \
   --signing-key-file payment.skey \
+  --signing-key-file stake.skey \
   --signing-key-file cold.skey \
-  --out-file pool-rotate.signed
+  --out-file bls-rotate.signed
 
-cardano-cli dijkstra transaction submit --tx-file pool-rotate.signed
+cardano-cli dijkstra transaction submit --tx-file bls-rotate.signed
 ```
 
-:::warning Do not swap the node's key until the rotation is seated
-The node signs votes with whatever `--shelley-bls-key` it was started
-with, and the committee is only re-drawn at an epoch boundary. Restart the
-node with `bls-new.skey` **after** the new key shows up in the committee's
-snapshot, not when the transaction is submitted. Restarting early means
-signing with a key the committee does not hold — your votes are dropped.
+:::tip Cold keys kept offline
+`bls-registration-certificate offline` builds the same certificate without
+a node, from your latest registration certificate
+(`--registration-certificate-file pool-reg.cert`) or from a `query
+pool-state` output saved on a machine with a node (`--pool-state-file`
+together with `--stake-pool-id` and `--current-params` or
+`--pending-params`).
 :::
 
-Watch the rotation land, then cut over:
+### Vote with both keys during the switch
+
+The committee is re-drawn only at epoch boundaries, so for a while the
+committee holds your old key and later your new one. Rather than timing a
+restart to the boundary, give the node **both** keys: `--shelley-bls-key`
+also takes a JSON array of key files, and the node votes with every key
+that holds a seat and ignores the rest.
 
 ```shell
-# repeat until bksRegisteredIn advances to the new epoch
-cardano-cli dijkstra query pool-state --stake-pool-id "$POOL_ID" \
-  | jq '.[].poolParams.spsBlsKey.bksRegisteredIn'
+jq -s . bls.skey bls-new.skey > bls-keys.json
 ```
 
-Once that reads the newer epoch and the following epoch boundary has
-passed, restart the node pointing `--shelley-bls-key` at `bls-new.skey`,
-and keep the old key until you have seen the node vote again.
+Point `--shelley-bls-key` at `keys/bls-keys.json` instead of
+`keys/bls.skey` and make the node re-read its keys. A restart works, but
+you do not need one: on `SIGHUP` the node reloads its forging credentials,
+the BLS keys included, and restarts voting with them.
+
+<Tabs groupId="runtime">
+<TabItem value="binary" label="cardano-node" default>
+
+```shell
+kill -HUP "$(pidof cardano-node)"
+```
+
+`SIGHUP` re-reads the files the node was started with, not its command
+line. To go from `bls.skey` to `bls-keys.json` without a restart, start
+the node with `--shelley-bls-key keys/bls-keys.json` from the beginning,
+holding just your current key, and change the file's contents later.
+
+</TabItem>
+<TabItem value="docker" label="Docker">
+
+```shell
+docker kill --signal=HUP leios-producer
+```
+
+`SIGHUP` re-reads the files the node was started with, not its command
+line. To go from `bls.skey` to `bls-keys.json` without a restart, start
+the container with `--shelley-bls-key keys/bls-keys.json` from the
+beginning, holding just your current key, and change the file's contents
+later.
+
+</TabItem>
+</Tabs>
+
+The node logs a `BlockForgingUpdate` event with `"enabled":
+"EnabledBlockForging"` when it has reloaded its credentials, and a
+`BlockForgingUpdateError` if a file could not be read; in that case it
+keeps the keys it had.
+
+Watch the rotation land:
+
+```shell
+# the new key waits here until the next epoch boundary
+cardano-cli dijkstra query pool-state --stake-pool-id "$POOL_ID" \
+  | jq '.[].futureStakePoolParams.blsKey'
+
+# then bksKey changes and bksRegisteredIn advances
+cardano-cli dijkstra query pool-state --stake-pool-id "$POOL_ID" \
+  | jq '.[].blsKey'
+
+# and two boundaries later the new key holds your seat
+KEY=$(jq -r .cborHex bls-new.vkey | cut -c5-)
+cardano-cli dijkstra query leios-committee \
+  | jq --arg key "$KEY" '.currentLeiosCommittee[] | select(.seatVKey == $key)'
+```
+
+Once the new key is in `currentLeiosCommittee` and you have seen the node
+vote, drop the old key: write just the new one into the file and send
+`SIGHUP` again.
+
+```shell
+jq -s . bls-new.skey > bls-keys.json
+kill -HUP "$(pidof cardano-node)"
+```
+
+:::warning Do not drop the old key early
+Running with only the new key before it is in `currentLeiosCommittee`
+means signing with a key the committee does not hold — your votes are
+dropped until it is seated, three epoch boundaries after you submitted the
+rotation.
+:::
 
 **How often?** Rotate well before `bksRegisteredIn + maxKeyAge`, not at it
-— the update takes an epoch boundary to take effect, so a rotation
-submitted in the last epoch of validity is already too late. Note that
-`maxKeyAge` is not currently exposed as a protocol parameter, so check the
-testnet's announced value rather than deriving it from
-`query protocol-parameters`.
+— the new key takes three epoch boundaries to be seated, so a rotation
+submitted in the last epochs of validity is already too late. Note that
+`maxKeyAge` is not exposed as a protocol parameter, so check the testnet's
+announced value rather than deriving it from `query protocol-parameters`.
 
 ## What to send back
 
