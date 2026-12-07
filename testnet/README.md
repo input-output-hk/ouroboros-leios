@@ -97,6 +97,7 @@ Override defaults by setting environment variables before running. See
 | `HOST_ADDR`   | `0.0.0.0`                     | Bind address                           |
 | `METRICS_PORT`| `12798`                       | Prometheus scrape target               |
 | `XRAY`        | `1`                           | Set `0` to skip the observability stack|
+| `LEIOS_VOTE_OBSERVER` | `$XRAY` in `run.sh`, `0` in `run-node.sh` | Set `0` or `1` to override received-vote tracing |
 | `LOG_FILE`    | `${WORKING_DIR}/node.log`     | Combined log (consumed by `run-node.sh`)|
 
 Example:
@@ -115,6 +116,12 @@ XRAY=0 ./run.sh
 ```
 
 The shared Leios dashboards use `instance="localhost"` for this relay.
+X-ray enables `Leios.VoteState.VoteAdded` at Debug for tally and seat
+queries. To skip this high-volume trace and keep the rest of X-ray, run
+
+```shell
+LEIOS_VOTE_OBSERVER=0 ./run.sh
+```
 
 For saved queries, select `service="cardano-node/leios-voting"` and
 `ns="Leios.VoteState.VoteAdded"`. Extract `rbHash`, `seat`, `weight` and

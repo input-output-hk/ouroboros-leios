@@ -21,6 +21,7 @@ WORKING_DIR="$(realpath -m "$WORKING_DIR")"
 : "${METRICS_PORT:=12798}"
 # X-ray observability (on by default, disable with XRAY=0)
 : "${XRAY:=1}"
+: "${LEIOS_VOTE_OBSERVER:=$XRAY}"
 : "${XRAY_SOURCE_DIR:=${SOURCE_DIR}/../demo/extras/x-ray}"
 set +a
 
