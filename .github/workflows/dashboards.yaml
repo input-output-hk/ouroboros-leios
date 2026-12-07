@@ -22,18 +22,23 @@ on:
       - "demo/proto-devnet/scripts/check-dashboards.sh"
       - ".github/workflows/dashboards.yaml"
 
+permissions:
+  contents: read
+
 jobs:
   check-dashboards:
     name: "Check"
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       # Only proto-devnet's dashboards. They are also provisioned by
       # cardano-playground from this repo, so they have to stay portable; the
       # other Grafana JSON here is local to its own stack.
       - name: Check proto-devnet dashboard uids, ids, datasources and refresh
         run: bash demo/proto-devnet/scripts/check-dashboards.sh
-      - uses: cachix/install-nix-action@v31.11.0
+      - uses: cachix/install-nix-action@630ae543ea3a38a9a4166f03376c02c50f408342 # v31.11.0
       - name: Validate the standalone relay collector
         env:
           WORKING_DIR: /tmp/leios-testnet
