@@ -114,6 +114,14 @@ The X-ray stack is on by default. Grafana is reachable at
 XRAY=0 ./run.sh
 ```
 
+The shared Leios dashboards use `instance="localhost"` for this relay.
+New votes use `service="cardano-node/leios-voting"`. For saved queries,
+read `vote.rbHash` and `vote.voterId` from the received log body. The new
+received counter is `leios_logmetrics_leios_votes_acquired_total`, and native
+node metrics use `job="integrations/cardano-node"`. Structured traces are
+stored under their node service. Plain launcher and crash output uses
+`service="process-compose"`.
+
 ## Trace events to watch
 
 The pinned `config.json` is meant for stake pool operators: it logs

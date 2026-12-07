@@ -54,6 +54,7 @@ mkdir -p "$WORKING_DIR"
 # Generate Alloy config so its scrape targets resolve to the node's
 # actual Prometheus endpoint.
 if [ "$XRAY" = "1" ]; then
+  export ALLOY_MODULES_DIR="${ALLOY_MODULES_DIR:-${SOURCE_DIR}/../demo/proto-devnet/config/alloy-modules}"
   export ALLOY_CONFIG="${WORKING_DIR}/config.alloy"
   envsubst <"${SOURCE_DIR}/config/alloy.template" >"${ALLOY_CONFIG}"
 fi
