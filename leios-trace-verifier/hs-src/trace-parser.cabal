@@ -66,6 +66,7 @@ executable linear-leios-trace-verifier-chain
       , base
       , bytestring
       , cardano-api
+      , cardano-ledger-core
       , containers
       , leios-trace-hs
       , optparse-applicative

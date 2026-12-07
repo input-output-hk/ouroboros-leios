@@ -34,6 +34,7 @@ import System.Exit (exitFailure)
 import System.IO (BufferMode (LineBuffering), hPutStrLn, hSetBuffering, stderr, stdout)
 
 import qualified Cardano.Api as Api
+import qualified Cardano.Ledger.State as Ledger (IndividualPoolStake (..), PoolDistr (..))
 import qualified Data.ByteString as BS (ByteString, readFile)
 import qualified Data.ByteString.Char8 as BSC (pack)
 import qualified Data.List as List (findIndex)
@@ -388,11 +389,20 @@ queryChainOnce LeadershipOpts{..} = do
             beo <- case Api.forEraMaybeEon (Api.toCardanoEra sbe) of
               Just b -> pure b
               Nothing -> error "Era does not support the pool distribution query"
+            -- The stake that decides this epoch's leaders and committee: the
+            -- distribution fixed when the epoch began, which the leadership
+            -- schedule reads too.  'queryStakeDistribution' is the live one,
+            -- which counts a delegation two epochs before it takes effect.
             serPoolDistr <-
-              expectQueryEra
-                "pool distribution"
-                (Api.queryPoolDistribution beo (Just (Set.singleton loStakePoolId)))
-            stakeDistr <- expectQueryEra "stake distribution" (Api.queryStakeDistribution sbe)
+              expectQueryEra "pool distribution" (Api.queryPoolDistribution beo Nothing)
+            stakeDistr <- case Api.decodePoolDistribution sbe serPoolDistr of
+              Left e -> error ("pool distribution: " <> show e)
+              Right (Api.PoolDistribution pd) ->
+                pure $
+                  Map.fromList
+                    [ (Api.StakePoolKeyHash kh, Ledger.individualPoolStake ips)
+                    | (kh, ips) <- Map.toList (Ledger.unPoolDistr pd)
+                    ]
             let schedule =
                   case loWhich of
                     CurrentEpoch ->
@@ -447,7 +457,7 @@ queryChainOnce LeadershipOpts{..} = do
           , mErr
           )
 
--- | Turn the on-chain stake distribution (pool-id → relative stake) into the
+-- | Turn the epoch's active stake distribution (pool-id → relative stake) into the
 --   verifier's view: parties are the pools in chain (Map) order, identified
 --   by index; the SUT is the pool given by --stake-pool-id, at its natural
 --   index. Relative stakes are scaled to naturals (per billion).
