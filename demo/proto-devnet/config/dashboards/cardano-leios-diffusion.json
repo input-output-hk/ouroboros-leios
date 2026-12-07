@@ -666,8 +666,331 @@
       "type": "timeseries"
     },
     {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 60
+      },
+      "id": 450,
+      "panels": [],
+      "title": "Diffusion timing — when the body and its tx closure actually landed",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "description": "Time since the EB slot when the body arrived and when all referenced transactions were available. Each percentile pools observations across selected receivers.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 2,
+            "showPoints": "never"
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 61
+      },
+      "id": 45,
+      "options": {
+        "legend": {
+          "calcs": [
+            "last",
+            "mean",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(leios_logmetrics_diffusion_body_age_seconds_bucket{instance=~\"$instance\"}[$__rate_interval])))",
+          "legendFormat": "body p50",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "histogram_quantile(0.9, sum by (le) (rate(leios_logmetrics_diffusion_body_age_seconds_bucket{instance=~\"$instance\"}[$__rate_interval])))",
+          "legendFormat": "body p90",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(leios_logmetrics_diffusion_body_age_seconds_bucket{instance=~\"$instance\"}[$__rate_interval])))",
+          "legendFormat": "body p99",
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(leios_logmetrics_diffusion_closure_age_seconds_bucket{instance=~\"$instance\"}[$__rate_interval])))",
+          "legendFormat": "closure p50",
+          "refId": "D"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "histogram_quantile(0.9, sum by (le) (rate(leios_logmetrics_diffusion_closure_age_seconds_bucket{instance=~\"$instance\"}[$__rate_interval])))",
+          "legendFormat": "closure p90",
+          "refId": "E"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(leios_logmetrics_diffusion_closure_age_seconds_bucket{instance=~\"$instance\"}[$__rate_interval])))",
+          "legendFormat": "closure p99",
+          "refId": "F"
+        }
+      ],
+      "title": "EB body and tx closure age percentiles",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "description": "Fraction of EB closures acquired within each deadline. Each line uses a cumulative bucket of the closure age histogram.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 2,
+            "showPoints": "never"
+          },
+          "max": 1,
+          "min": 0,
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 61
+      },
+      "id": 46,
+      "options": {
+        "legend": {
+          "calcs": [
+            "last",
+            "mean",
+            "min"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "sum(rate(leios_logmetrics_diffusion_closure_age_seconds_bucket{instance=~\"$instance\", le=\"1.5\"}[$__rate_interval])) / sum(rate(leios_logmetrics_diffusion_closure_age_seconds_count{instance=~\"$instance\"}[$__rate_interval]))",
+          "legendFormat": "within 1.5s",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "sum(rate(leios_logmetrics_diffusion_closure_age_seconds_bucket{instance=~\"$instance\", le=~\"2([.]0)?\"}[$__rate_interval])) / sum(rate(leios_logmetrics_diffusion_closure_age_seconds_count{instance=~\"$instance\"}[$__rate_interval]))",
+          "legendFormat": "within 2s",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "sum(rate(leios_logmetrics_diffusion_closure_age_seconds_bucket{instance=~\"$instance\", le=~\"3([.]0)?\"}[$__rate_interval])) / sum(rate(leios_logmetrics_diffusion_closure_age_seconds_count{instance=~\"$instance\"}[$__rate_interval]))",
+          "legendFormat": "within 3s",
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "sum(rate(leios_logmetrics_diffusion_closure_age_seconds_bucket{instance=~\"$instance\", le=~\"5([.]0)?\"}[$__rate_interval])) / sum(rate(leios_logmetrics_diffusion_closure_age_seconds_count{instance=~\"$instance\"}[$__rate_interval]))",
+          "legendFormat": "within 5s",
+          "refId": "D"
+        }
+      ],
+      "title": "Tx closure complete within deadline",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "description": "Highest last-value gauge sample in the selected interval. A spike between scrapes can be missed.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 2,
+            "showPoints": "never"
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 69
+      },
+      "id": 48,
+      "options": {
+        "legend": {
+          "calcs": [
+            "last",
+            "mean",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "max(max_over_time(leios_logmetrics_diffusion_body_age_last_seconds{instance=~\"$instance\"}[$__interval]))",
+          "legendFormat": "body peak",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "max(max_over_time(leios_logmetrics_diffusion_closure_age_last_seconds{instance=~\"$instance\"}[$__interval]))",
+          "legendFormat": "closure peak",
+          "refId": "C"
+        }
+      ],
+      "title": "Peak sampled body and closure age",
+      "type": "timeseries"
+    },
+    {
+      "id": 54,
+      "type": "heatmap",
+      "title": "Tx closure age distribution",
+      "description": "Closures acquired per second in each age band. Two bands can reveal groups of fast and slow receivers hidden by a single median.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 69
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "expr": "sum by (le) (rate(leios_logmetrics_diffusion_closure_age_seconds_bucket{instance=~\"$instance\"}[$__rate_interval]))",
+          "format": "heatmap",
+          "legendFormat": "{{le}}"
+        }
+      ],
+      "options": {
+        "calculate": false,
+        "cellGap": 1,
+        "color": {
+          "mode": "scheme",
+          "scheme": "Turbo",
+          "steps": 64,
+          "reverse": false
+        },
+        "yAxis": {
+          "unit": "s",
+          "decimals": 2
+        },
+        "legend": {
+          "show": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "yHistogram": true
+        }
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
       "collapsed": true,
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 60 },
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 77 },
       "id": 500,
       "panels": [
         {
@@ -690,7 +1013,7 @@
             },
             "overrides": []
           },
-          "gridPos": { "h": 12, "w": 24, "x": 0, "y": 61 },
+          "gridPos": { "h": 12, "w": 24, "x": 0, "y": 78 },
           "id": 40,
           "options": {
             "cellHeight": "sm",

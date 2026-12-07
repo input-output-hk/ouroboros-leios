@@ -37,6 +37,9 @@ def trace_data():
     for reasons in REASONS.values():
         for reason in reasons:
             yield {"kind": "NotVoted", "reason": reason}
+    yield {"kind": "BlockAcquired", "age": 2.5}
+    yield {"kind": "BlockAcquired"}  # Missing age must not add an observation.
+    yield {"kind": "BlockTxsAcquired", "age": 3}
     yield {"kind": "EbValidated", "validated": 1, "reapplied": 2}
 
 
@@ -81,6 +84,12 @@ def verify(metrics, entries):
     assert {re.search(r'reason="([^"]+)"', k)[1]: n for k, n in declines.items()} == {
         reason: len(events) for reason, events in REASONS.items()
     }
+    assert list(samples("diffusion_eb_validation_applied_total").values()) == [1]
+    assert list(samples("diffusion_eb_validation_reapplied_total").values()) == [2]
+    for signal, age in (("body", 2.5), ("closure", 3)):
+        assert list(samples(f"diffusion_{signal}_age_seconds_sum").values()) == [age]
+        assert list(samples(f"diffusion_{signal}_age_last_seconds").values()) == [age]
+        assert list(samples(f"diffusion_{signal}_age_seconds_count").values()) == [1]
 
 
 def replay(directory):
@@ -91,8 +100,10 @@ def replay(directory):
             kind = data["kind"]
             if kind == "VoteAdded":
                 ns = "Leios.VoteState.VoteAdded"
-            else:
+            elif kind in ("Voted", "NotVoted", "EbValidated"):
                 ns = "Leios.Voting." + kind
+            else:
+                ns = "LeiosFetch.Client." + kind
             sev = "Debug" if kind == "VoteAdded" else "Info"
             print(
                 json.dumps(dict(at=now, sev=sev, ns=ns, data=data)),
