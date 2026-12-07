@@ -31,6 +31,10 @@ def trace_data():
     for reasons in REASONS.values():
         for reason in reasons:
             yield {"kind": "LeiosNotVoted", "reason": reason}
+    yield {"kind": "LeiosBlockAcquired", "bodyAgeSeconds": 2.5}
+    yield {"kind": "LeiosBlockAcquired"}  # Missing age must not add a histogram observation.
+    yield {"kind": "LeiosBlockTxsAcquired", "closureAgeSeconds": 3}
+    yield {"kind": "LeiosEbValidated", "applied": 1, "reapplied": 2}
 
 
 def verify(metrics, entries):
@@ -48,6 +52,7 @@ def verify(metrics, entries):
     assert len(streams["LeiosNotVoted"]) == len(REASONS)
     assert all('reason="' + reason + '"' in " ".join(streams["LeiosNotVoted"]) for reason in REASONS)
     assert 'voterId=' not in next(iter(streams["LeiosVoteAcquired"]))
+    assert 'service="cardano-node/leios-voting"' in next(iter(streams["LeiosEbValidated"]))
 
     def samples(name):
         rows = [line for line in metrics.splitlines() if line.startswith("leios_logmetrics_" + name + "{")]
@@ -62,6 +67,8 @@ def verify(metrics, entries):
     assert {re.search(r'reason="([^"]+)"', k)[1]: n for k, n in declines.items()} == {
         reason: len(events) for reason, events in REASONS.items()
     }
+    for signal in ("body", "closure"):
+        assert list(samples(f"diffusion_{signal}_age_seconds_count").values()) == [1]
 
 
 def replay(directory):
