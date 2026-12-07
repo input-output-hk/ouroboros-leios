@@ -13,8 +13,8 @@
 //
 //   Input  : cardano_node_process output -- body = decoded data, kind label set.
 //   Output : same line; on vote lines the service is refined and voterId indexed.
-//   Labels : service=cardano-node/leios-voting, plus voterId on cast/acquired
-//            lines only -- the other kinds carry no vote.voterId -- and reason
+//   Labels : service=cardano-node/leios-voting, plus voterId on local cast
+//            lines only, plus the bounded reason class
 //            on declined lines.
 //   Metrics: voted_weight_total, votes_cast_total, votes_scheduled_total,
 //            votes_declined_total, votes_acquired_total, vote_tally,
@@ -116,11 +116,10 @@ declare "leios_voting_process" {
 				}
 			}
 
-			// Only the cast/acquired lines carry vote.voterId, so the parse and the
-			// label stay scoped to them: the label is bounded by committee size, and
-			// the kinds without a voter never see a stage built for one.
+			// A receiver sees seats from the whole committee. Keep its seat in
+			// the body and index voterId only for this node's local casts.
 			stage.match {
-				selector = `{kind=~"LeiosVoteAcquired|LeiosVoted"}`
+				selector = `{kind="LeiosVoted"}`
 
 				stage.json {
 					expressions = {
@@ -186,30 +185,33 @@ declare "leios_voting_process" {
 				}
 			}
 
-			// Declines are labelled by reason so a participation dip can be read
-			// straight off: chainTipDoesNotAnnounce is announcement diffusion losing
-			// the race, tooLate is the vote window closing first. The reason set is
-			// small and node-defined, so it is safe to label.
 			stage.match {
 				selector = `{kind="LeiosNotVoted"}`
 
+				// The node renders the constructor with its arguments. Slots, elapsed
+				// times and nested validation errors can each be unique to one event.
+				// Only a known constructor can override the default label.
 				stage.json {
-					expressions = {
-						reason = "reason",
-					}
-					drop_malformed = true
+					expressions = {raw_reason = "reason"}
+				}
+
+				stage.static_labels {
+					values = {reason = "Other"}
+				}
+
+				stage.regex {
+					source     = "raw_reason"
+					expression = `^(?P<reason_class>NoLeiosLedgerView|NotOnCommittee|NotAccepted|AnnouncedLate|TipDoesNotAnnounce|BodyUnavailable|TxsUnavailable|EbInvalid|Equivocated|TooLate|VoteNotAdded|Superseded)([[:space:]]|$)`
 				}
 
 				stage.labels {
-					values = {
-						reason = "reason",
-					}
+					values = {reason = "reason_class"}
 				}
 
 				stage.metrics {
 					metric.counter {
 						name              = "votes_declined_total"
-						description       = "The total votes scheduled but not cast, by reason"
+						description       = "Declined vote decisions by reason class"
 						prefix            = "leios_logmetrics_leios_"
 						action            = "inc"
 						match_all         = true

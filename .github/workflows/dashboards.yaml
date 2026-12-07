@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - "demo/proto-devnet/config/dashboards/**"
+      - "demo/proto-devnet/config/alloy-modules/**"
+      - "demo/proto-devnet/scripts/check-alloy-cardinality.py"
+      - "flake.lock"
       - "demo/proto-devnet/scripts/check-dashboards.sh"
       - ".github/workflows/dashboards.yaml"
   push:
@@ -11,6 +14,9 @@ on:
       - main
     paths:
       - "demo/proto-devnet/config/dashboards/**"
+      - "demo/proto-devnet/config/alloy-modules/**"
+      - "demo/proto-devnet/scripts/check-alloy-cardinality.py"
+      - "flake.lock"
       - "demo/proto-devnet/scripts/check-dashboards.sh"
       - ".github/workflows/dashboards.yaml"
 
@@ -25,3 +31,6 @@ jobs:
       # other Grafana JSON here is local to its own stack.
       - name: Check proto-devnet dashboard uids, ids, datasources and refresh
         run: bash demo/proto-devnet/scripts/check-dashboards.sh
+      - uses: cachix/install-nix-action@v31.11.0
+      - name: Replay high-cardinality vote traces through Alloy
+        run: nix shell --inputs-from . nixpkgs#grafana-alloy -c python3 demo/proto-devnet/scripts/check-alloy-cardinality.py
