@@ -40,6 +40,14 @@ cp -rf "$SOURCE_DIR/config/." "$WORKING_DIR/"
 find "$WORKING_DIR" -mindepth 1 -maxdepth 1 -type f -exec chmod u+w {} +
 cd "$WORKING_DIR"
 
+# Enable Debug only for received votes when this relay is an observer.
+node_config=config.json
+if [ "${LEIOS_VOTE_OBSERVER:-0}" = "1" ]; then
+  node_config=config-vote-observer.json
+  jq '.TraceOptions["Consensus.LeiosPeer.VoteAcquired"].severity = "Debug"' \
+    config.json > "$node_config"
+fi
+
 mkdir -p db
 
 mkdir -p "$(dirname "$LOG_FILE")"
@@ -58,7 +66,7 @@ echo "  log file:  $LOG_FILE"
 {
   echo "==== run started at $(date -u +%Y-%m-%dT%H:%M:%SZ) (pid $$) ===="
   "$CARDANO_NODE" run \
-    --config config.json \
+    --config "$node_config" \
     --host-addr "$HOST_ADDR" \
     --port "$PORT" \
     --topology topology.json \
