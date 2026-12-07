@@ -12,9 +12,9 @@
 // service="cardano-node" for half its panels.
 //
 //   Input  : cardano_node_process output -- body = decoded data, ns and kind labels set.
-//   Output : same line; on vote lines the service is refined and voterId indexed.
-//   Labels : service=cardano-node/leios-voting, plus voterId (the seat) on
-//            Voted and VoteAdded lines only, and reason on NotVoted lines.
+//   Labels : service=cardano-node/leios-voting, voterId on local casts only,
+//            reason on declines. Each receiver hears from the whole committee,
+//            so read the seat and rbHash from the VoteAdded body at query time.
 //   Metrics: votes_cast_total, votes_scheduled_total, votes_declined_total,
 //            votes_acquired_total, vote_tally.
 //
@@ -61,11 +61,6 @@ declare "leios_voting_process" {
 			// Buckets crowd 0.75, leiosQuorumStakeThreshold in the Dijkstra genesis,
 			// because the question is near-miss versus far-miss: stalling at 0.74 is a
 			// diffusion problem, stalling at 0.45 is structural.
-			//
-			// MUST stay ahead of the voterId stage below. stage.metrics takes the
-			// entry's labels as they stand at that point in the pipeline, so moving
-			// this after voterId is applied multiplies a 14-bucket histogram by the
-			// committee seat count.
 			stage.match {
 				selector = `{ns="Leios.VoteState.VoteAdded"}`
 
@@ -99,27 +94,16 @@ declare "leios_voting_process" {
 				}
 			}
 
-			// Only the cast and accepted lines carry a seat, so the parse and the label
-			// stay scoped to them: the label is bounded by committee size.
 			stage.match {
-				selector = `{ns=~"Leios[.]Voting[.]Voted|Leios[.]VoteState[.]VoteAdded"}`
+				selector = `{ns="Leios.Voting.Voted"}`
 
 				stage.json {
-					expressions = {
-						voterId = "seat",
-					}
-					drop_malformed = true
+					expressions = {voterId = "seat"}
 				}
 
 				stage.labels {
-					values = {
-						voterId = "voterId",
-					}
+					values = {voterId = "voterId"}
 				}
-			}
-
-			stage.match {
-				selector = `{ns="Leios.Voting.Voted"}`
 
 				stage.metrics {
 					metric.counter {
@@ -149,35 +133,33 @@ declare "leios_voting_process" {
 				}
 			}
 
-			// Declines are labelled by reason so a participation dip can be read
-			// straight off: TipDoesNotAnnounce is announcement diffusion losing the
-			// race, TooLate is the vote window closing first. Only the constructor is
-			// labelled, since some reasons carry a slot or a duration.
 			stage.match {
 				selector = `{ns="Leios.Voting.NotVoted"}`
 
+				// The node renders the constructor with its arguments. Slots, elapsed
+				// times and nested validation errors can each be unique to one event.
+				// Only a known constructor can override the default label.
 				stage.json {
-					expressions = {
-						reason = "reason",
-					}
-					drop_malformed = true
+					expressions = {raw_reason = "reason"}
+				}
+
+				stage.static_labels {
+					values = {reason = "Other"}
 				}
 
 				stage.regex {
-					expression = `^(?P<reason>\w+)`
-					source     = "reason"
+					source     = "raw_reason"
+					expression = `^(?P<reason_class>NoLeiosLedgerView|NotOnCommittee|NotAccepted|AnnouncedLate|TipDoesNotAnnounce|BodyUnavailable|TxsUnavailable|EbInvalid|Equivocated|TooLate|VoteNotAdded|Superseded)([[:space:]]|$)`
 				}
 
 				stage.labels {
-					values = {
-						reason = "reason",
-					}
+					values = {reason = "reason_class"}
 				}
 
 				stage.metrics {
 					metric.counter {
 						name              = "votes_declined_total"
-						description       = "The total vote rounds declined, by reason"
+						description       = "Declined vote decisions by reason class"
 						prefix            = "leios_logmetrics_leios_"
 						action            = "inc"
 						match_all         = true
