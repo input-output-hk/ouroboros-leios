@@ -1483,13 +1483,13 @@
       "panels": []
     },
     {
-      "id": 30,
+      "id": 65,
       "type": "timeseries",
-      "title": "Participation ratio per node (cast / scheduled)",
-      "description": "Every vote round of this node ends in a cast or a declined vote, so this is the percentage it actually voted on. A node voting with several keys casts once per seat but declines once per EB, so its ratio reads high when it declines. Counts only, not weight: use the per-node accounting table below for weight contributed. Anything under 100% is votes this cluster was entitled to cast and did not, and the shortfall is usually diffusion timing rather than misconfiguration; the declined-by-reason panel says which. Brief excursions above 100% are expected, since the two counters are rate-averaged independently and a vote scheduled just before a window boundary can be cast just after. Gaps are not bridged: when no votes are scheduled the line breaks rather than drawing a straight segment across the idle period.",
+      "title": "Missed quorums and aggregation failures",
+      "description": "Each line counts outcomes at one node over the selected recent EB window. Several nodes can report the same announcing block.",
       "datasource": {
-        "type": "prometheus",
-        "uid": "mimir"
+        "type": "loki",
+        "uid": "loki"
       },
       "gridPos": {
         "h": 8,
@@ -1501,56 +1501,19 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "prometheus",
-            "uid": "mimir"
+            "type": "loki",
+            "uid": "loki"
           },
-          "expr": "sum by (instance) (rate(leios_logmetrics_leios_votes_cast_total{instance=~\"$instance\"}[$__rate_interval])) / (sum by (instance) (rate(leios_logmetrics_leios_votes_scheduled_total{instance=~\"$instance\"}[$__rate_interval])) > 0)",
-          "legendFormat": "{{instance}}"
+          "queryType": "range",
+          "expr": "sum by (instance, kind) (count_over_time({service=\"cardano-node\", instance=~\"$instance\", ns=~\"Leios[.]VoteState[.](QuorumMissed|AggregationFailed)\"} [$ebWindow]))",
+          "legendFormat": "{{instance}} {{kind}}"
         }
       ],
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "showLegend": true,
-          "calcs": [
-            "mean",
-            "min"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
           "min": 0,
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": false
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 0.9
-              },
-              {
-                "color": "green",
-                "value": 0.99
-              }
-            ]
-          }
+          "decimals": 0,
+          "unit": "short"
         },
         "overrides": []
       }
@@ -1559,7 +1522,7 @@
       "id": 31,
       "type": "timeseries",
       "title": "Declined votes by reason",
-      "description": "Declines per bar, as counts rather than a per-second rate, which is too small a number to read on these counters. A 2m minimum interval is set because increase() over a shorter window returns no data here. TipDoesNotAnnounce means the voter's chain tip had not adopted the announcing RB when its window opened, which is a diffusion timing problem rather than misconfiguration. tooLate means the window closed first.",
+      "description": "Declined vote decisions grouped by constructor. The full slot, timing or error detail is available in the log body.",
       "datasource": {
         "type": "prometheus",
         "uid": "mimir"
@@ -1577,7 +1540,7 @@
             "type": "prometheus",
             "uid": "mimir"
           },
-          "expr": "sum by (reason) (round(increase(leios_logmetrics_leios_votes_declined_total{instance=~\"$instance\"}[$__interval])))",
+          "expr": "sum by (reason) (round(increase(leios_logmetrics_leios_votes_declined_total{instance=~\"$instance\"}[$__rate_interval])))",
           "legendFormat": "{{reason}}"
         }
       ],
@@ -1618,7 +1581,7 @@
       "id": 32,
       "type": "table",
       "title": "Per-node vote accounting",
-      "description": "Scheduled, cast and declined per node over the range, lowest participation first. The node does not trace the weight of its own votes, so the weight a node fails to contribute is in the committee seat table instead. The three count columns use increase(), which extrapolates slightly at window edges, so treat them as accurate to a percent or two rather than exact. The seat column is the voterId this node has voted with in the last 15m, so rows match the committee seat table above. Seats rotate each epoch and the counter for a previous seat lingers, so the filter keeps only the live one; immediately after a rotation a node may briefly show no seat.",
+      "description": "Cast votes count individual local seats. A decline records a voting decision for an EB. On a multi-key producer these counts have different units. The seat column shows the most active seat in the last 15 minutes.",
       "datasource": {
         "type": "prometheus",
         "uid": "mimir"
@@ -1630,16 +1593,6 @@
         "y": 60
       },
       "targets": [
-        {
-          "refId": "scheduled",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "mimir"
-          },
-          "instant": true,
-          "format": "table",
-          "expr": "sum by (instance) (round(increase(leios_logmetrics_leios_votes_scheduled_total{instance=~\"$instance\"}[$__range])))"
-        },
         {
           "refId": "cast",
           "datasource": {
@@ -1659,16 +1612,6 @@
           "instant": true,
           "format": "table",
           "expr": "sum by (instance) (round(increase(leios_logmetrics_leios_votes_declined_total{instance=~\"$instance\"}[$__range])))"
-        },
-        {
-          "refId": "participation",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "mimir"
-          },
-          "instant": true,
-          "format": "table",
-          "expr": "sum by (instance) (round(increase(leios_logmetrics_leios_votes_cast_total{instance=~\"$instance\"}[$__range]))) / (sum by (instance) (round(increase(leios_logmetrics_leios_votes_scheduled_total{instance=~\"$instance\"}[$__range]))) > 0)"
         },
         {
           "refId": "seat",
@@ -1693,10 +1636,8 @@
           "id": "organize",
           "options": {
             "renameByName": {
-              "Value #scheduled": "scheduled",
-              "Value #cast": "cast",
-              "Value #declined": "declined",
-              "Value #participation": "participation",
+              "Value #cast": "votes cast",
+              "Value #declined": "declined decisions",
               "voterId": "seat"
             },
             "excludeByName": {
@@ -1714,24 +1655,10 @@
             },
             "indexByName": {
               "instance": 0,
-              "Value #participation": 1,
-              "Value #scheduled": 2,
-              "Value #cast": 3,
-              "Value #declined": 4,
-              "voterId": 5
+              "Value #cast": 1,
+              "Value #declined": 2,
+              "voterId": 3
             }
-          }
-        },
-        {
-          "id": "sortBy",
-          "options": {
-            "fields": {},
-            "sort": [
-              {
-                "field": "participation",
-                "desc": false
-              }
-            ]
           }
         }
       ],
@@ -1743,67 +1670,7 @@
           },
           "decimals": 0
         },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "participation"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "percentunit"
-              },
-              {
-                "id": "decimals",
-                "value": 3
-              },
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background",
-                  "mode": "gradient"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "red",
-                      "value": null
-                    },
-                    {
-                      "color": "orange",
-                      "value": 0.9
-                    },
-                    {
-                      "color": "green",
-                      "value": 0.99
-                    }
-                  ]
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "seat"
-            },
-            "properties": [
-              {
-                "id": "custom.align",
-                "value": "right"
-              },
-              {
-                "id": "custom.width",
-                "value": 70
-              }
-            ]
-          }
-        ]
+        "overrides": []
       }
     },
     {

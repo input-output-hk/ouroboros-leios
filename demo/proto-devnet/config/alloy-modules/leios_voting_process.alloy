@@ -15,14 +15,10 @@
 //   Labels : service=cardano-node/leios-voting, voterId on local casts only,
 //            reason on declines. Each receiver hears from the whole committee,
 //            so read the seat and rbHash from the VoteAdded body at query time.
-//   Metrics: votes_cast_total, votes_scheduled_total, votes_declined_total,
-//            votes_acquired_total, vote_tally.
+//   Metrics: votes_cast_total, votes_declined_total, votes_acquired_total, vote_tally.
 //
-// Participation is votes_cast_total over votes_scheduled_total: every vote round
-// ends in Voted or NotVoted, so their sum is the rounds the node decided. A node
-// voting with several keys casts one Voted per seat but declines once per EB, so
-// its ratio overstates participation when it declines. The cast counter also
-// carries voterId; join the others on instance.
+// A node can cast once per local seat but declines once per EB. Keep the two
+// counts separate. Their sum cannot tell us how many rounds were scheduled.
 //   Example input (Leios.VoteState.VoteAdded):
 //     {
 //       "kind": "VoteAdded",
@@ -109,22 +105,6 @@ declare "leios_voting_process" {
 					metric.counter {
 						name              = "votes_cast_total"
 						description       = "The total votes cast"
-						prefix            = "leios_logmetrics_leios_"
-						action            = "inc"
-						match_all         = true
-						max_idle_duration = "24h"
-					}
-				}
-			}
-
-			// The denominator for participation: every vote round decided, cast or not.
-			stage.match {
-				selector = `{ns=~"Leios[.]Voting[.](Voted|NotVoted)"}`
-
-				stage.metrics {
-					metric.counter {
-						name              = "votes_scheduled_total"
-						description       = "The total vote rounds decided, cast or declined"
 						prefix            = "leios_logmetrics_leios_"
 						action            = "inc"
 						match_all         = true
