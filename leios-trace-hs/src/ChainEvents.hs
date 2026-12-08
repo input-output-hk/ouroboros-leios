@@ -50,12 +50,12 @@ import Data.Aeson.Types (Parser, parseMaybe)
 import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Data.List (mapAccumL)
 import qualified Data.Map.Strict as Map
-import qualified Data.Set as Set
 import Data.Maybe (mapMaybe, maybeToList)
+import qualified Data.Set as Set
 import Data.Text (Text)
-import Data.Time (NominalDiffTime, UTCTime, diffUTCTime)
 import qualified Data.Text as T
 import qualified Data.Text.Read as TR
+import Data.Time (NominalDiffTime, UTCTime, diffUTCTime)
 import Data.Word (Word64)
 import GHC.Generics (Generic)
 
@@ -216,10 +216,11 @@ parseNodeLogWith clock =
     RawEvent (CSlot s) | maybe False (s <=) (lsSlot st) -> (st, [])
     RawEvent (CSlot s) -> tick st s
     _ -> case (lsSlot st, clock >>= \c -> at >>= slotAt c) of
-      (Just cur, Just s) | s == cur + 1 ->
-        let (st1, evs1) = tick st s
-            (st2, evs2) = step st1 raw
-         in (st2, evs1 <> evs2)
+      (Just cur, Just s)
+        | s == cur + 1 ->
+            let (st1, evs1) = tick st s
+                (st2, evs2) = step st1 raw
+             in (st2, evs1 <> evs2)
       _ -> step st raw
   -- A slot tick closes the slot just ending, so flush its mempool range first,
   -- then seed the new slot's range with the mempool as it now stands.

@@ -14,8 +14,8 @@ module Spec.ChainEvents (
 import ChainEvents (ChainEvent (..), SlotClock (..), parseNodeLog, parseNodeLogWith)
 import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Data.Text (Text)
-import Data.Time (UTCTime (..), fromGregorian)
 import qualified Data.Text as T
+import Data.Time (UTCTime (..), fromGregorian)
 import Test.Hspec (Spec, describe, it, shouldBe)
 
 parse :: [BSL8.ByteString] -> [ChainEvent]
