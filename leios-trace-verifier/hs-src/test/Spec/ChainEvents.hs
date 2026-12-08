@@ -11,9 +11,10 @@ module Spec.ChainEvents (
   chainEvents,
 ) where
 
-import ChainEvents (ChainEvent (..), parseNodeLog)
+import ChainEvents (ChainEvent (..), SlotClock (..), parseNodeLog, parseNodeLogWith)
 import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Data.Text (Text)
+import Data.Time (UTCTime (..), fromGregorian)
 import qualified Data.Text as T
 import Test.Hspec (Spec, describe, it, shouldBe)
 
@@ -260,6 +261,25 @@ chainEvents = do
     it "drops votes whose linkage is missing (truncated log prefix)" $
       parse ["{\"ns\":\"Consensus.LeiosKernel.VoteAcquired\",\"data\":{\"kind\":\"LeiosVoteAcquired\",\"vote\":{\"rbHash\":\"" <> rb64 <> "\",\"voterId\":1}}}"]
         `shouldBe` []
+
+  describe "the slot clock" $ do
+    -- The node logged a vote 0.4 ms before the tick of the slot it was cast in.
+    let clock = SlotClock (UTCTime (fromGregorian 2026 12 3) 0) 1
+        tickAt at s = "{\"at\":\"" <> at <> "\",\"ns\":\"Forge.Loop.StartLeadershipCheck\",\"data\":{\"kind\":\"TraceStartLeadershipCheck\",\"slot\":" <> BSL8.pack (show (s :: Int)) <> "}}"
+        votedAt at = "{\"at\":\"" <> at <> "\",\"ns\":\"Consensus.LeiosKernel.Voted\",\"data\":{\"ebHash\":\"e1\",\"ebSlot\":411631,\"kind\":\"LeiosVoted\",\"vote\":{\"rbHash\":\"" <> rb64 <> "\",\"voterId\":14}}}"
+        lns =
+          [ tickAt "2026-12-07T18:20:33.005395214Z" 411633
+          , votedAt "2026-12-07T18:20:34.003911679Z"
+          , tickAt "2026-12-07T18:20:34.004347721Z" 411634
+          ]
+    it "opens a slot from an event logged before its tick" $
+      parseNodeLogWith (Just clock) (BSL8.unlines lns)
+        `shouldBe` [CSlot 411633, CSlot 411634, CVoted "e1" 411631]
+    it "without a clock, keeps the log's order" $
+      parse lns `shouldBe` [CSlot 411633, CVoted "e1" 411631, CSlot 411634]
+    it "opens only the next slot, leaving a longer silence a gap" $
+      parseNodeLogWith (Just clock) (BSL8.unlines [lns !! 0, votedAt "2026-12-07T18:20:35.5Z"])
+        `shouldBe` [CSlot 411633, CVoted "e1" 411631]
 
   describe "irrelevant input" $ do
     it "drops other Leios kinds, banners, and junk" $

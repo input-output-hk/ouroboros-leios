@@ -53,6 +53,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import Data.Maybe (mapMaybe, maybeToList)
 import Data.Text (Text)
+import Data.Time (NominalDiffTime, UTCTime, diffUTCTime)
 import qualified Data.Text as T
 import qualified Data.Text.Read as TR
 import Data.Word (Word64)
@@ -163,11 +164,29 @@ data LinkState = LinkState
   , lsRbByPool :: !(Map.Map (Word64, Text) Text)
   -- ^ (slot, issuer) -> rbHash of the adopted tips whose issuer is known, so
   --   that an announcement arriving after its RB still links to it.
+  , lsSlot :: !(Maybe Word64)
+  -- ^ The slot of the last tick emitted, logged or opened by the clock.
   }
+
+-- | The network's slot clock, from the Shelley genesis: the system start and
+--   the slot length.
+data SlotClock = SlotClock
+  { scSystemStart :: !UTCTime
+  , scSlotLength :: !NominalDiffTime
+  }
+  deriving (Eq, Show)
+
+-- | The slot a log timestamp falls in; 'Nothing' before the system start.
+slotAt :: SlotClock -> UTCTime -> Maybe Word64
+slotAt (SlotClock start len) t
+  | d < 0 = Nothing
+  | otherwise = Just (floor (d / len))
+ where
+  d = diffUTCTime t start
 
 emptyLinkState :: LinkState
 emptyLinkState =
-  LinkState Map.empty Map.empty Nothing Nothing Map.empty Set.empty Map.empty Map.empty Map.empty
+  LinkState Map.empty Map.empty Nothing Nothing Map.empty Set.empty Map.empty Map.empty Map.empty Nothing
 
 -- | Parse a whole node.log, keeping only the Leios events and preserving order.
 --
@@ -178,17 +197,40 @@ emptyLinkState =
 --   matters: a tick is what closes the previous slot downstream, so the range has
 --   to arrive while that slot is still open.
 parseNodeLog :: BSL8.ByteString -> [ChainEvent]
-parseNodeLog =
-  concat . snd . mapAccumL step emptyLinkState . mapMaybe parseRaw . BSL8.lines
+parseNodeLog = parseNodeLogWith Nothing
+
+-- | 'parseNodeLog' with the network's slot clock, which opens a slot from the
+--   timestamps as well as from the ticks.  The node logs its leadership check
+--   a few milliseconds into the slot, and an event of the new slot can come
+--   first: on musashi a vote cast at 18:20:34.0039, in slot 411634, was logged
+--   0.4 ms before that slot's tick, so it seemed to fall in slot 411633.  A
+--   line timestamped in the slot after the last tick therefore opens it, and
+--   the tick that follows is dropped.  The clock opens only that next slot: a
+--   longer silence stays a gap in the ticks, as the verifier reports it.
+parseNodeLogWith :: Maybe SlotClock -> BSL8.ByteString -> [ChainEvent]
+parseNodeLogWith clock =
+  concat . snd . mapAccumL timed emptyLinkState . mapMaybe parseLine . BSL8.lines
  where
+  timed :: LinkState -> (Maybe UTCTime, Raw) -> (LinkState, [ChainEvent])
+  timed !st (at, raw) = case raw of
+    RawEvent (CSlot s) | maybe False (s <=) (lsSlot st) -> (st, [])
+    RawEvent (CSlot s) -> tick st s
+    _ -> case (lsSlot st, clock >>= \c -> at >>= slotAt c) of
+      (Just cur, Just s) | s == cur + 1 ->
+        let (st1, evs1) = tick st s
+            (st2, evs2) = step st1 raw
+         in (st2, evs1 <> evs2)
+      _ -> step st raw
+  -- A slot tick closes the slot just ending, so flush its mempool range first,
+  -- then seed the new slot's range with the mempool as it now stands.
+  tick :: LinkState -> Word64 -> (LinkState, [ChainEvent])
+  tick st s =
+    ( st{lsMemRange = (\l -> (l, l)) <$> lsMemLast st, lsSlot = Just s}
+    , maybe [] (\(mn, mx) -> [CMempoolRange mn mx]) (lsMemRange st) <> [CSlot s]
+    )
   step :: LinkState -> Raw -> (LinkState, [ChainEvent])
   step !st raw = case raw of
-    -- A slot tick closes the slot just ending, so flush its mempool range first,
-    -- then seed the new slot's range with the mempool as it now stands.
-    RawEvent ev@(CSlot _) ->
-      ( st{lsMemRange = (\l -> (l, l)) <$> lsMemLast st}
-      , maybe [] (\(mn, mx) -> [CMempoolRange mn mx]) (lsMemRange st) <> [ev]
-      )
+    RawEvent (CSlot s) -> tick st s
     RawEvent ev -> (st, [ev])
     RawMempool b ->
       ( st
@@ -292,7 +334,14 @@ adopt chain hdrs@((_, _, bn0) : _) =
 
 -- | Parse a single log line; @Nothing@ for non-JSON banners and unrelated events.
 parseRaw :: BSL8.ByteString -> Maybe Raw
-parseRaw line = decode line >>= parseMaybe pRaw
+parseRaw line = snd <$> parseLine line
+
+-- | 'parseRaw' with the line's timestamp, where it has one.
+parseLine :: BSL8.ByteString -> Maybe (Maybe UTCTime, Raw)
+parseLine line = do
+  v <- decode line
+  raw <- parseMaybe pRaw v
+  pure (parseMaybe (withObject "logline" (.: "at")) v, raw)
 
 pRaw :: Value -> Parser Raw
 pRaw = withObject "logline" $ \o -> do

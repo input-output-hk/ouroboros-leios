@@ -15,7 +15,7 @@
 --   is needed.
 module Main where
 
-import ChainEvents (ChainEvent (CUndetailed), parseNodeLog)
+import ChainEvents (ChainEvent (CUndetailed), SlotClock (..), parseNodeLogWith)
 import Control.Monad (when)
 import Data.ByteString.Lazy as BSL
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
@@ -51,7 +51,13 @@ main = do
   let timings = Timings{tLhdr = 1, tLvote = 4, tLdiff = 7}
 
   hSetBuffering stdout LineBuffering
-  evs <- parseNodeLog <$> BSL.getContents
+  -- The genesis clock places each log line in its slot, so an event logged
+  -- just before its slot's leadership-check tick is not counted in the slot
+  -- before.
+  GenesisClock clock <-
+    orDie "decoding the Shelley genesis clock" . eitherDecodeStrictText
+      =<< BS.readFile (loGenesisFile leadershipOpts)
+  evs <- parseNodeLogWith (Just clock) <$> BSL.getContents
   -- A fresh node.log begins with a long sync/replay phase whose Leios events
   -- (vote/block acquisitions for the chain history) precede the node's first
   -- leadership-check slot; skip them rather than flooding output.
@@ -266,6 +272,16 @@ instance FromJSON GenesisEL where
     pp <- o .: "protocolParams"
     mb <- pp .: "maxBlockBodySize"
     pure (GenesisEL el mb)
+
+-- | The slot clock from the Shelley genesis: @systemStart@ and @slotLength@
+--   (seconds).
+newtype GenesisClock = GenesisClock SlotClock
+
+instance FromJSON GenesisClock where
+  parseJSON = withObject "ShelleyGenesis" $ \o -> do
+    start <- o .: "systemStart"
+    len <- o .: "slotLength"
+    pure (GenesisClock (SlotClock start (realToFrac (len :: Double))))
 
 -- | Which epoch's leadership schedule to query.
 data WhichEpoch = CurrentEpoch | NextEpoch
