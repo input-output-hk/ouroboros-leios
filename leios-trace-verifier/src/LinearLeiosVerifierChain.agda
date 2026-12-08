@@ -32,6 +32,7 @@ module LinearLeiosVerifierChain where
     CSlot                 : SlotNo → ChainEvent
     CEBForged             : EBId → SlotNo → ChainEvent
     CEBAcquired           : EBId → SlotNo → ChainEvent
+    CEBHeader             : EBId → SlotNo → ChainEvent
     CVoted                : EBId → SlotNo → ChainEvent
     CVoteAcquired         : EBId → SlotNo → ChainEvent
     CRBForged             : RBId → SlotNo → ChainEvent
@@ -49,6 +50,7 @@ module LinearLeiosVerifierChain where
         ( ChainEvents.CSlot
         | ChainEvents.CEBForged
         | ChainEvents.CEBAcquired
+        | ChainEvents.CEBHeader
         | ChainEvents.CVoted
         | ChainEvents.CVoteAcquired
         | ChainEvents.CRBForged
@@ -138,6 +140,7 @@ module LinearLeiosVerifierChain where
       leiosActivitySlots []                               = []
       leiosActivitySlots (CEBForged _ s ∷ es)             = primWord64ToNat s ∷ leiosActivitySlots es
       leiosActivitySlots (CEBAcquired _ s ∷ es)           = primWord64ToNat s ∷ leiosActivitySlots es
+      leiosActivitySlots (CEBHeader _ s ∷ es)             = primWord64ToNat s ∷ leiosActivitySlots es
       leiosActivitySlots (CAnnouncementAccepted _ s ∷ es) = primWord64ToNat s ∷ leiosActivitySlots es
       leiosActivitySlots (CVoted _ s ∷ es)                = primWord64ToNat s ∷ leiosActivitySlots es
       leiosActivitySlots (CVoteAcquired _ s ∷ es)         = primWord64ToNat s ∷ leiosActivitySlots es
@@ -220,7 +223,29 @@ module LinearLeiosVerifierChain where
           then fromList winningSlots
           else fromList (allLeaderSlots l)
 
-      open import Defaults params testParams rb-slots-of using
+      -- EB payload, derived injectively from the EB hash string; see 'synthTxs'.
+      synthTxs′ : EBId → List ℕ
+      synthTxs′ h = 0 ∷ L.map C.toℕ (S.toList h)
+
+      -- Whether the log shows the body of the EB with these transactions by the
+      -- end of slot n: acquired from a peer, or forged by the SUT.  The log is
+      -- read only as far as the tick after slot n, so a streamed segment is not
+      -- forced beyond the slot being verified.
+      bodyBy : ℕ → List ℕ → Bool
+      bodyBy n txs = go l
+        where
+          body : EBId → EventLog → Bool
+          go : EventLog → Bool
+          body h es = case txs ≟ synthTxs′ h of λ where
+            (yes _) → true
+            (no _)  → go es
+          go []                     = false
+          go (CSlot s ∷ es)         = if n N.<ᵇ primWord64ToNat s then false else go es
+          go (CEBAcquired h _ ∷ es) = body h es
+          go (CEBForged h _ ∷ es)   = body h es
+          go (_ ∷ es)               = go es
+
+      open import Defaults params testParams rb-slots-of bodyBy using
         (d-SpecStructure; FFDBuffers; isb; hpe; d-blockHash;
          module PraosNode; mkPraosBlock; genesisHash; tipHash;
          node⁻; module Check; praosHeader; initNodeState)
@@ -254,7 +279,7 @@ module LinearLeiosVerifierChain where
       -- as 'Already voted' because 'VotedEBs' already holds that hash. The leading
       -- zero keeps the list non-empty, EBs being non-empty per the CIP.
       synthTxs : EBId → List Tx
-      synthTxs h = 0 ∷ L.map C.toℕ (S.toList h)
+      synthTxs = synthTxs′
 
       mkEBrec : Party → EBId → SlotNo → EndorserBlock
       mkEBrec p h s = record
@@ -282,7 +307,7 @@ module LinearLeiosVerifierChain where
               -- (min , max) mempool bytes observed during the slot being accumulated.
               memRange    : Maybe (ByteCount × ByteCount)
               forgedEB    : Maybe EndorserBlock
-              votedEB     : Maybe (EndorserBlock × SlotNumber)
+              votedEB     : Maybe (EBId × EndorserBlock × SlotNumber)
               -- ── The Praos node ──
               -- Each ranking block of the log, by its hash: its slot and the
               -- party it is minted as.  The log names no producers, so the
@@ -291,11 +316,13 @@ module LinearLeiosVerifierChain where
               ids         : AssocList RBId (SlotNumber × Party)
               -- The blocks the node adopted before the SUT forged in this slot,
               -- latest first: the node forges at the start of a slot, so these
-              -- are what the Praos node absorbs in this slot's round.
-              inbox       : List PraosNode.Block
+              -- are what the Praos node absorbs in this slot's round.  Each is
+              -- kept as its hash, parent, slot and party, and built when its
+              -- round comes: see 'build'.
+              inbox       : List (RBId × Maybe RBId × SlotNumber × Party)
               -- The blocks it adopted after the SUT forged, which wait for the
               -- next round.
-              late        : List PraosNode.Block
+              late        : List (RBId × Maybe RBId × SlotNumber × Party)
               -- The ranking block the SUT forged in this slot, with the hash of
               -- the tip it extended.
               forgedRB    : Maybe (RBId × SlotNumber × Hash)
@@ -401,6 +428,13 @@ module LinearLeiosVerifierChain where
         (no  _) → false
       isCurrentHead _ nothing = false
 
+      -- An adopted block, built in its round rather than when the log adopts
+      -- it, so that it announces the EB the log has named for it by then: in a
+      -- slot battle, or with a late announcement, the node logs which EB the
+      -- block announces only after adopting it.
+      build : Accumulator → RBId × Maybe RBId × SlotNumber × Party → PraosNode.Block
+      build a (h , mp , sl , p) = mkPraosBlock (maybe (treeHash a) genesisHash mp) sl (rbAt a h sl) p
+
       -- Emit the obligations for the slot being closed, chronologically.
       closeSlot : Accumulator → List Item
       closeSlot a =
@@ -468,11 +502,11 @@ module LinearLeiosVerifierChain where
               (just (_ , sl , parent)) → just (s , (parent , sl) ∷ [] , rbHash sl SUT-id)
               nothing                  → just (s , [] , tipTreeHash a)
             praos : List Item
-            praos = if s N.≡ᵇ 0 then [] else deliver round (inbox a) ∷ []
+            praos = if s N.≡ᵇ 0 then [] else deliver round (L.map (build a) (inbox a)) ∷ []
             vtRole : List Item
             vtRole = case votedEB a of λ where
-              (just (eb , slot')) → entry (VT-Role-Action s eb slot') (ffdᵢ FFDT.SLOT) ∷ []
-              nothing             → entry (No-VT-Role-Action s) (ffdᵢ FFDT.SLOT) ∷ []
+              (just (_ , eb , slot')) → entry (VT-Role-Action s eb slot') (ffdᵢ FFDT.SLOT) ∷ []
+              nothing                 → entry (No-VT-Role-Action s) (ffdᵢ FFDT.SLOT) ∷ []
         -- 'ebRole' precedes the ranking-block step: 'Base₁' and 'Base₂' require the
         -- EB role to be settled for the slot ('hasUpkeep EB-Role'), so that the RB
         -- announces the EB actually diffused rather than 'nothing'.  The Praos
@@ -519,18 +553,32 @@ module LinearLeiosVerifierChain where
                ; FFD-blks = EB-Blk eb ∷ FFD-blks a
                }
 
+      -- A vote for the EB of a ranking block the node adopted in the same slot.
+      -- The spec's chain takes up a block only when the slot ends, so in this
+      -- slot the vote is for an EB the chain does not announce yet; it is
+      -- adjudicated in the next slot instead, where it is.  The slot itself is
+      -- then settled by 'No-VT-Role' or 'VT-Defer'.
+      deferredVote : Accumulator → Maybe (EBId × EndorserBlock × SlotNumber)
+      deferredVote a = case votedEB a of λ where
+        (just v@(h , _ , _)) →
+          if not (isCurrentHead h (headEB a)) ∧ isCurrentHead h (headOf a)
+            then just v
+            else nothing
+        nothing → nothing
+
       traceEvent→action : Accumulator → ChainEvent → Accumulator × List Item
       traceEvent→action a (CSlot s) =
         if not (started a)
           then (record a { curSlot = primWord64ToNat s ; started = true ; headEB = headOf a } , [])
           else
-            let steps = closeSlot a
+            let carried = deferredVote a
+                steps   = closeSlot (record a { votedEB = maybe (λ _ → nothing) (votedEB a) carried })
             in (record a
                   { curSlot = primWord64ToNat s
                   ; FFD-blks = []
                   ; memRange = nothing
                   ; forgedEB = nothing
-                  ; votedEB = nothing
+                  ; votedEB = carried
                   ; inbox = (if curSlot a N.≡ᵇ 0 then late a ++ inbox a else late a)
                   ; late = []
                   ; forgedRB = nothing
@@ -539,8 +587,12 @@ module LinearLeiosVerifierChain where
       traceEvent→action a (CEBForged h s) =
         let eb = mkEBrec SUT-id h s
         in (record a { EB-refs = (h , eb) ∷ EB-refs a ; forgedEB = just eb } , [])
-      -- The EB was received: see 'receive'.
+      -- The EB was received: see 'receive'.  Its body counts towards
+      -- validation through 'bodyBy'.
       traceEvent→action a (CEBAcquired h s) = (receive a h s , [])
+      -- A peer announced the EB's header, which does not say the chain
+      -- announces it: in a slot battle, the loser's EB arrives this way.
+      traceEvent→action a (CEBHeader h s) = (receive a h s , [])
       -- The ranking block of this election slot announces the EB, and the
       -- announcement carries its header.
       traceEvent→action a (CAnnouncementAccepted h s) =
@@ -555,9 +607,9 @@ module LinearLeiosVerifierChain where
         with EB-refs a ⁉ h | EB-received a ⁉ h
       ... | just eb | just slot' =
               case votedEB a of λ where
-                nothing  → (record a { votedEB = just (eb , slot') } , [])
+                nothing  → (record a { votedEB = just (h , eb , slot') } , [])
                 (just _) → if isCurrentHead h (headEB a)
-                             then (record a { votedEB = just (eb , slot') } , [])
+                             then (record a { votedEB = just (h , eb , slot') } , [])
                              else (a , [])
       ... | _       | _          = (a , [])
       -- The spec does not inspect vote contents, and the log names neither the
@@ -583,15 +635,17 @@ module LinearLeiosVerifierChain where
           nothing  →
             let sl  = primWord64ToNat s
                 p   = nextParty a sl
-                blk = mkPraosBlock (maybe (treeHash a) genesisHash mp) sl (rbAt a h sl) p
+                blk = (h , mp , sl , p)
                 a′  = record a { ids = (h , (sl , p)) ∷ ids a }
             in case forgedRB a of λ where
                  nothing  → (record a′ { inbox = blk ∷ inbox a } , [])
                  (just _) → (record a′ { late = blk ∷ late a } , [])
       traceEvent→action a (CNewTip h _) = (record a { tipNow = just h } , [])
       -- The log ties the ranking block to the EB it announces, or to none.
-      -- It precedes the block's 'CAdopted'; arriving later, it corrects the
-      -- chain head from the next slot on.
+      -- It precedes the block's 'CAdopted', or follows it; the block is built
+      -- when its slot ends (see 'build'), so a tie logged in the same slot
+      -- still reaches the chain, and a later one corrects the head the
+      -- verifier keeps for votes from the next slot on.
       traceEvent→action a (CRBAnnounces h m) = (record a { annByRb = (h , m) ∷ annByRb a } , [])
       -- A deliberate, protocol-legal abstention the node logged. It drives no
       -- state: VT-Role and No-VT-Role decide against the selected chain.

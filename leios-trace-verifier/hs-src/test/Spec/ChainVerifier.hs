@@ -148,6 +148,51 @@ slotBattleLost linked =
     <> adopt "rb1b" 1 Nothing
     <> [CSlot s | s <- [2 .. 8]]
 
+-- | An EB announced and adopted at slot 1 whose body arrives only in the given
+--   slot, if at all; the node never votes.  Until the body is there the node
+--   cannot have validated the EB, so it owes no vote for it.
+bodyAt :: Maybe Integer -> [ChainEvent]
+bodyAt mBody =
+  [CSlot 0, CSlot 1, CAnnouncementAccepted "eb" 1]
+    <> adopt "rb1" 1 Nothing
+    <> concat [CSlot s : [CEBAcquired "eb" 1 | mBody == Just (toInteger s)] | s <- [2 .. 9]]
+
+-- | A vote for an EB whose body never arrived: the node cannot have validated it.
+votedWithoutBody :: [ChainEvent]
+votedWithoutBody =
+  [CSlot 0, CSlot 1, CAnnouncementAccepted "eb" 1]
+    <> adopt "rb1" 1 Nothing
+    <> [CSlot 2, CSlot 3, CSlot 4, CVoted "eb" 1]
+    <> [CSlot s | s <- [5 .. 8]]
+
+-- | The ranking block of slot 1 reaches the node only in slot 4, which adopts it
+--   and votes for its EB in the same slot, as the CIP allows.
+adoptedAndVotedLate :: [ChainEvent]
+adoptedAndVotedLate =
+  [CSlot 0, CSlot 1, CAnnouncementAccepted "eb" 1, CEBAcquired "eb" 1]
+    <> [CSlot 2, CSlot 3, CSlot 4]
+    <> adopt "rb1" 1 Nothing
+    <> [CVoted "eb" 1]
+    <> [CSlot s | s <- [5 .. 8]]
+
+-- | A slot battle as an 11.2.3 node logs it: two EBs' headers for slot 1, both
+--   ranking blocks adopted, and only then @EbValidated@ naming the winner's EB,
+--   which the node votes for.
+slotBattleValidatedLate :: [ChainEvent]
+slotBattleValidatedLate =
+  [ CSlot 0
+  , CSlot 1
+  , CAnnouncementAccepted "ebA" 1
+  , CEBHeader "ebB" 1
+  , CEBAcquired "ebA" 1
+  , CEBAcquired "ebB" 1
+  ]
+    <> adopt "rb1a" 1 Nothing
+    <> adopt "rb1b" 1 Nothing
+    <> [CAnnouncementAccepted "ebB" 1, CRBAnnounces "rb1b" (Just "ebB")]
+    <> [CSlot 2, CSlot 3, CSlot 4, CVoted "ebB" 1]
+    <> [CSlot s | s <- [5 .. 8]]
+
 -- | A repeat vote far from the original, and the bounded window a windowed verifier
 --   would see when it reaches slot 20: overlap is 4, so the window starts at 16 and
 --   contains neither the announcement nor the first vote.
@@ -321,6 +366,18 @@ chainVerifier = do
     -- says nothing about how far back a spurious event may reach.
     it "loses a stale vote when the prefix cannot see the announcement" $
       verifyFrom 16 windowOfVotedTwiceFar `shouldBe` "ok"
+    it "owes no vote for an EB whose body never arrives" $
+      fromLog (bodyAt Nothing) `shouldBe` "ok"
+    it "owes no vote for an EB whose body arrives after the deadline" $
+      fromLog (bodyAt (Just 9)) `shouldBe` "ok"
+    it "owes a vote for an EB whose body arrives inside the window" $
+      fromLog (bodyAt (Just 3)) `shouldNotBe` "ok"
+    it "refuses a vote for an EB whose body never arrived" $
+      fromLog votedWithoutBody `shouldNotBe` "ok"
+    it "accepts a vote cast in the slot that adopts its late ranking block" $
+      fromLog adoptedAndVotedLate `shouldBe` "ok"
+    it "accepts a vote for the slot battle's winner named after both adoptions" $
+      fromLog slotBattleValidatedLate `shouldBe` "ok"
     it "refuses a vote for an EB whose ranking block the node never adopted" $
       fromLog votedNotAdopted `shouldNotBe` "ok"
 

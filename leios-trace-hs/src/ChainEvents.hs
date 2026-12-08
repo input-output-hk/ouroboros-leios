@@ -68,6 +68,10 @@ data ChainEvent
     CEBForged !Text !Word64
   | -- | @LeiosBlockAcquired@: the SUT received a peer EB (ebHash, ebSlot).
     CEBAcquired !Text !Word64
+  | -- | A peer announced an EB's header (ebHash, ebSlot), which does not make it
+    --   the EB of the slot: in a slot battle, the second EB of the slot arrives
+    --   this way.  Unlike 'CEBAcquired', it says nothing about the body.
+    CEBHeader !Text !Word64
   | -- | @LeiosVoted@: the SUT cast a vote (ebHash, EB's slot).
     CVoted !Text !Word64
   | -- | @LeiosVoteAcquired@: the SUT received a vote (ebHash, EB's slot).
@@ -166,6 +170,8 @@ data LinkState = LinkState
   --   that an announcement arriving after its RB still links to it.
   , lsSlot :: !(Maybe Word64)
   -- ^ The slot of the last tick emitted, logged or opened by the clock.
+  , lsTip :: !(Maybe (Text, Word64))
+  -- ^ The tip of the selected chain: its hash and slot.
   }
 
 -- | The network's slot clock, from the Shelley genesis: the system start and
@@ -186,7 +192,7 @@ slotAt (SlotClock start len) t
 
 emptyLinkState :: LinkState
 emptyLinkState =
-  LinkState Map.empty Map.empty Nothing Nothing Map.empty Set.empty Map.empty Map.empty Map.empty Nothing
+  LinkState Map.empty Map.empty Nothing Nothing Map.empty Set.empty Map.empty Map.empty Map.empty Nothing Nothing
 
 -- | Parse a whole node.log, keeping only the Leios events and preserving order.
 --
@@ -248,7 +254,7 @@ parseNodeLogWith clock =
     RawHdr slot ebHash
       | Set.member ebHash (lsHdrSeen st) -> (st, [])
       | Map.member slot (lsEbBySlot st) ->
-          (st{lsHdrSeen = Set.insert ebHash (lsHdrSeen st)}, [CEBAcquired ebHash slot])
+          (st{lsHdrSeen = Set.insert ebHash (lsHdrSeen st)}, [CEBHeader ebHash slot])
       | otherwise ->
           ( st
               { lsHdrSeen = Set.insert ebHash (lsHdrSeen st)
@@ -264,16 +270,21 @@ parseNodeLogWith clock =
               , lsAnnByPool = maybe id (\p -> Map.insert (slot, p) ebHash) mPool (lsAnnByPool st)
               }
           -- The RB of this pool and slot was adopted before its announcement.
+          -- Without a pool, the announcement is @EbValidated@, which the node
+          -- logs for the EB of the RB it adopted: the tip, if of this slot.
           late = do
-            p <- mPool
-            rb <- Map.lookup (slot, p) (lsRbByPool st)
+            rb <- case mPool of
+              Just p -> Map.lookup (slot, p) (lsRbByPool st)
+              Nothing -> case lsTip st of
+                Just (tip, s) | s == slot -> Just tip
+                _ -> Nothing
             if Map.lookup rb (lsEbByRb st) == Just (Just ebHash) then Nothing else Just rb
        in ( maybe st1 (\rb -> st1{lsEbByRb = Map.insert rb (Just ebHash) (lsEbByRb st1)}) late
           , [CAnnouncementAccepted ebHash slot | fresh]
               <> [CRBAnnounces rb (Just ebHash) | rb <- maybeToList late]
           )
     RawSel tipHash tipSlot _ Nothing ->
-      ( st{lsSlotByRb = Map.insert tipHash tipSlot (lsSlotByRb st)}
+      ( st{lsSlotByRb = Map.insert tipHash tipSlot (lsSlotByRb st), lsTip = Just (tipHash, tipSlot)}
       , [CUndetailed, CNewTip tipHash tipSlot]
       )
     RawSel tipHash tipSlot mIssuer (Just hdrs) ->
@@ -290,6 +301,7 @@ parseNodeLogWith clock =
               , lsChain = chain'
               , lsEbByRb = Map.union links (lsEbByRb st)
               , lsRbByPool = maybe id (\p -> Map.insert (tipSlot, p) tipHash) mIssuer (lsRbByPool st)
+              , lsTip = Just (tipHash, tipSlot)
               }
           , withLinks <> [CNewTip tipHash tipSlot]
           )
