@@ -12,7 +12,7 @@
   "maxEndorserBlockTxsSize": 260000,
   "maxPledgeLeverage": null,
   "maxRefScriptSizePerBlock": 1048576,
-  "maxRefScriptSizePerEndorserBlock": 1048576,
+  "maxRefScriptSizePerEndorserBlock": 4000000,
   "maxRefScriptSizePerTx": 204800,
   "minPoolMargin": 0.015,
   "perasBootstrapRound": null,
