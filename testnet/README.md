@@ -168,6 +168,11 @@ The topology points at a single bootstrap relay
 there via ledger peers once it's synced enough to know about them
 (`useLedgerAfterSlot` in `topology.json`).
 
+The December 2026 Musashi respin starts in Conway on December 3 and
+transitions to Dijkstra on-chain. A config that forces Dijkstra at epoch 0
+rejects the first Conway header at slot 41. Use a fresh `WORKING_DIR`
+when switching from the earlier genesis snapshot.
+
 To re-pin when the testnet rolls (or to try a staging URL):
 
 ```shell
@@ -175,8 +180,8 @@ To re-pin when the testnet rolls (or to try a staging URL):
 ./pin-config.sh https://other/env  # override base URL
 ```
 
-The script overwrites the local `config/` snapshot with the files at
-that base. Re-commit if you want others to pick up the change.
+The script downloads all files before replacing the pinned snapshot.
+Re-commit the snapshot to share the change.
 
 ## Notes
 
