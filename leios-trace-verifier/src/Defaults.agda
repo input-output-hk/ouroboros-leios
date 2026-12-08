@@ -39,9 +39,9 @@ module Defaults
   (testParams : TestParams params) (let open TestParams testParams)
   -- The slots in which the SUT leads, and mints a ranking block.
   (rb-slots : ℙ ℕ)
-  -- Whether, by the end of the slot, the node holds the body of the EB with
-  -- this transaction list, so that it can have validated the EB.
-  (bodyBy : ℕ → List ℕ → Bool)
+  -- Whether, by the end of the slot, the node has validated the EB with this
+  -- transaction list.
+  (validatedBy : ℕ → List ℕ → Bool)
   where
 
 instance
@@ -303,10 +303,9 @@ d-SpecStructure = record
       ; BM                        = d-BaseFunctionality
       ; K'                        = d-KeyRegistration
       ; KF                        = d-KeyRegistrationFunctionality
-      -- The trace does not show validation completing, but it cannot complete
-      -- before the body is there, so an EB counts as validated from the slot
-      -- in which its body is.  To be refined via the asynchronous Validation
+      -- Validation completes when the trace says so: see 'validatedBy' in the
+      -- chain verifier.  To be refined via the asynchronous Validation
       -- functionality (see the yveshauser/validation-functionality spec branch).
-      ; isValidityChecked         = λ n eb → bodyBy n (EndorserBlockOSig.txs eb) ≡ true
-      ; isValidityChecked?        = λ n eb → bodyBy n (EndorserBlockOSig.txs eb) ≟ true
+      ; isValidityChecked         = λ n eb → validatedBy n (EndorserBlockOSig.txs eb) ≡ true
+      ; isValidityChecked?        = λ n eb → validatedBy n (EndorserBlockOSig.txs eb) ≟ true
       }

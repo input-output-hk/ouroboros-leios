@@ -72,6 +72,9 @@ data ChainEvent
     --   the EB of the slot: in a slot battle, the second EB of the slot arrives
     --   this way.  Unlike 'CEBAcquired', it says nothing about the body.
     CEBHeader !Text !Word64
+  | -- | @EbValidated@: the node validated an EB (ebHash, ebSlot), which it does
+    --   before voting for it.
+    CEBValidated !Text !Word64
   | -- | @LeiosVoted@: the SUT cast a vote (ebHash, EB's slot).
     CVoted !Text !Word64
   | -- | @LeiosVoteAcquired@: the SUT received a vote (ebHash, EB's slot).
@@ -133,6 +136,9 @@ data Raw
     RawAnn !Word64 !Text !(Maybe Text)
   | -- | an EB header received from a peer (11.2.3): election slot, ebHash.
     RawHdr !Word64 !Text
+  | -- | @EbValidated@: election slot, ebHash.  It names the EB the adopted RB
+    --   announces, as 'RawAnn' without a pool, and says the EB was validated.
+    RawValidated !Word64 !Text
   | -- | a new selection: the tip (rbHash, slot), the tip's issuer where the
     --   trace names it, and, at @DDetailed@, the adopted headers (hash, slot,
     --   block number), oldest first.  Records rbHash -> slot for vote
@@ -283,6 +289,9 @@ parseNodeLogWith clock =
           , [CAnnouncementAccepted ebHash slot | fresh]
               <> [CRBAnnounces rb (Just ebHash) | rb <- maybeToList late]
           )
+    RawValidated slot ebHash ->
+      let (st1, evs) = step st (RawAnn slot ebHash Nothing)
+       in (st1, evs <> [CEBValidated ebHash slot])
     RawSel tipHash tipSlot _ Nothing ->
       ( st{lsSlotByRb = Map.insert tipHash tipSlot (lsSlotByRb st), lsTip = Just (tipHash, tipSlot)}
       , [CUndetailed, CNewTip tipHash tipSlot]
@@ -378,7 +387,7 @@ pRaw = withObject "logline" $ \o -> do
       m <- d .: "msg"
       RawHdr <$> m .: "ebSlot" <*> m .: "ebHash"
     "Consensus.LeiosKernel.EbValidated" ->
-      RawAnn <$> d .: "ebSlot" <*> d .: "ebHash" <*> pure Nothing
+      RawValidated <$> d .: "ebSlot" <*> d .: "ebHash"
     "Consensus.LeiosKernel.Voted" -> vote True d
     "Consensus.LeiosKernel.VoteAcquired" -> vote False d
     -- 11.2.3 moved received votes to the peer namespace.

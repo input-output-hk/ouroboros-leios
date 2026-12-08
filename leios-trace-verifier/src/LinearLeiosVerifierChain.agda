@@ -33,6 +33,7 @@ module LinearLeiosVerifierChain where
     CEBForged             : EBId → SlotNo → ChainEvent
     CEBAcquired           : EBId → SlotNo → ChainEvent
     CEBHeader             : EBId → SlotNo → ChainEvent
+    CEBValidated          : EBId → SlotNo → ChainEvent
     CVoted                : EBId → SlotNo → ChainEvent
     CVoteAcquired         : EBId → SlotNo → ChainEvent
     CRBForged             : RBId → SlotNo → ChainEvent
@@ -51,6 +52,7 @@ module LinearLeiosVerifierChain where
         | ChainEvents.CEBForged
         | ChainEvents.CEBAcquired
         | ChainEvents.CEBHeader
+        | ChainEvents.CEBValidated
         | ChainEvents.CVoted
         | ChainEvents.CVoteAcquired
         | ChainEvents.CRBForged
@@ -141,6 +143,7 @@ module LinearLeiosVerifierChain where
       leiosActivitySlots (CEBForged _ s ∷ es)             = primWord64ToNat s ∷ leiosActivitySlots es
       leiosActivitySlots (CEBAcquired _ s ∷ es)           = primWord64ToNat s ∷ leiosActivitySlots es
       leiosActivitySlots (CEBHeader _ s ∷ es)             = primWord64ToNat s ∷ leiosActivitySlots es
+      leiosActivitySlots (CEBValidated _ s ∷ es)          = primWord64ToNat s ∷ leiosActivitySlots es
       leiosActivitySlots (CAnnouncementAccepted _ s ∷ es) = primWord64ToNat s ∷ leiosActivitySlots es
       leiosActivitySlots (CVoted _ s ∷ es)                = primWord64ToNat s ∷ leiosActivitySlots es
       leiosActivitySlots (CVoteAcquired _ s ∷ es)         = primWord64ToNat s ∷ leiosActivitySlots es
@@ -227,25 +230,57 @@ module LinearLeiosVerifierChain where
       synthTxs′ : EBId → List ℕ
       synthTxs′ h = 0 ∷ L.map C.toℕ (S.toList h)
 
-      -- Whether the log shows the body of the EB with these transactions by the
-      -- end of slot n: acquired from a peer, or forged by the SUT.  The log is
-      -- read only as far as the tick after slot n, so a streamed segment is not
-      -- forced beyond the slot being verified.
-      bodyBy : ℕ → List ℕ → Bool
-      bodyBy n txs = go l
+      -- Whether the log shows the EB with these transactions validated by the
+      -- end of slot n: the node logs @EbValidated@ before it votes, and the
+      -- SUT's own EB needs none.  A log that has traced no validation by then
+      -- comes from a node that does not, and there the body stands in, since
+      -- no EB can be validated before it is there.  The log is read only as
+      -- far as the tick after slot n, so a streamed segment is not forced
+      -- beyond the slot being verified.
+      validatedBy : ℕ → List ℕ → Bool
+      validatedBy n txs = go false false false l
         where
-          body : EBId → EventLog → Bool
-          go : EventLog → Bool
-          body h es = case txs ≟ synthTxs′ h of λ where
+          is : EBId → Bool
+          is h = case txs ≟ synthTxs′ h of λ where
             (yes _) → true
-            (no _)  → go es
-          go []                     = false
-          go (CSlot s ∷ es)         = if n N.<ᵇ primWord64ToNat s then false else go es
-          go (CEBAcquired h _ ∷ es) = body h es
-          go (CEBForged h _ ∷ es)   = body h es
-          go (_ ∷ es)               = go es
+            (no _)  → false
+          -- Whether the log traces validation, and whether it has shown this
+          -- EB validated, or its body.
+          go : Bool → Bool → Bool → EventLog → Bool
+          go traced valid body []                      = if traced then valid else body
+          go traced valid body (CSlot s ∷ es)          =
+            if n N.<ᵇ primWord64ToNat s then (if traced then valid else body) else go traced valid body es
+          go traced valid body (CEBValidated h _ ∷ es) = go true (valid ∨ is h) body es
+          go traced valid body (CEBForged h _ ∷ es)    = if is h then true else go traced valid body es
+          go traced valid body (CEBAcquired h _ ∷ es)  = go traced valid (body ∨ is h) es
+          go traced valid body (_ ∷ es)                = go traced valid body es
 
-      open import Defaults params testParams rb-slots-of bodyBy using
+      -- The EB the log ties this ranking block to after adopting it, within the
+      -- slot after the adoption: an 11.2.3 node logs which EB the block
+      -- announces (@EbValidated@, tied to the block by the parser) only once it
+      -- has validated it, often in the next slot, while the spec's chain takes
+      -- the block in the slot it was adopted.  Reading ahead keeps the block's
+      -- announcement right without moving the adoption; it holds a streamed
+      -- verdict back by at most a slot.
+      linkAhead : RBId → Maybe (Maybe EBId)
+      linkAhead h = seek l
+        where
+          after : SlotNumber → EventLog → Maybe (Maybe EBId)
+          seek : EventLog → Maybe (Maybe EBId)
+          seek []                    = nothing
+          seek (CAdopted h′ _ _ ∷ es) = case h ≟ h′ of λ where
+            (yes _) → after 0 es
+            (no _)  → seek es
+          seek (_ ∷ es)              = seek es
+          -- Ticks seen since the adoption: the slot after it ends at the second.
+          after k []                       = nothing
+          after k (CSlot _ ∷ es)           = if 1 N.<ᵇ suc k then nothing else after (suc k) es
+          after k (CRBAnnounces h′ m ∷ es) = case h ≟ h′ of λ where
+            (yes _) → just m
+            (no _)  → after k es
+          after k (_ ∷ es)                 = after k es
+
+      open import Defaults params testParams rb-slots-of validatedBy using
         (d-SpecStructure; FFDBuffers; isb; hpe; d-blockHash;
          module PraosNode; mkPraosBlock; genesisHash; tipHash;
          node⁻; module Check; praosHeader; initNodeState)
@@ -412,7 +447,7 @@ module LinearLeiosVerifierChain where
       -- else it carries.
       rbAt : Accumulator → RBId → SlotNumber → RankingBlock
       rbAt a h sl = record
-        { announcedEB = ebHash <$> announced a h sl
+        { announcedEB = ebHash <$> maybe (λ m → m) (announced a h sl) (linkAhead h)
         ; txsOrEbCert = inj₁ [] }
 
       -- The party the next block of a slot is minted as: the blocks of the slot
@@ -587,12 +622,13 @@ module LinearLeiosVerifierChain where
       traceEvent→action a (CEBForged h s) =
         let eb = mkEBrec SUT-id h s
         in (record a { EB-refs = (h , eb) ∷ EB-refs a ; forgedEB = just eb } , [])
-      -- The EB was received: see 'receive'.  Its body counts towards
-      -- validation through 'bodyBy'.
+      -- The EB was received: see 'receive'.
       traceEvent→action a (CEBAcquired h s) = (receive a h s , [])
       -- A peer announced the EB's header, which does not say the chain
       -- announces it: in a slot battle, the loser's EB arrives this way.
       traceEvent→action a (CEBHeader h s) = (receive a h s , [])
+      -- Read by 'validatedBy', not as a step.
+      traceEvent→action a (CEBValidated _ _) = (a , [])
       -- The ranking block of this election slot announces the EB, and the
       -- announcement carries its header.
       traceEvent→action a (CAnnouncementAccepted h s) =

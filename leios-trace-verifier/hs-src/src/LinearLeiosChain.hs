@@ -133,6 +133,7 @@ isLeiosActivity ev = case ev of
   CEBForged{} -> True
   CEBAcquired{} -> True
   CEBHeader{} -> True
+  CEBValidated{} -> True
   CAnnouncementAccepted{} -> True
   CVoted{} -> True
   CVoteAcquired{} -> True

@@ -154,7 +154,7 @@ chainEvents = do
         , "{\"ns\":\"Consensus.LeiosKernel.Voted\",\"data\":{\"ebHash\":\"eb08\",\"ebSlot\":800,\"kind\":\"LeiosVoted\",\"vote\":{\"rbHash\":\"" <> rb64 <> "\",\"voterId\":148}}}"
         , "{\"ns\":\"Consensus.LeiosPeer.VoteAcquired\",\"data\":{\"kind\":\"LeiosVoteAcquired\",\"peer\":{\"connectionId\":\"a b\"},\"tally\":4.4e-3,\"vote\":{\"rbHash\":\"" <> rb64 <> "\",\"voterId\":135},\"weight\":4.3e-3}}"
         ]
-        `shouldBe` [CAnnouncementAccepted "eb09" 800, CEBHeader "eb08" 800, CUndetailed, CNewTip rb64T 800, CAnnouncementAccepted "eb08" 800, CRBAnnounces rb64T (Just "eb08"), CVoted "eb08" 800, CVoteAcquired "eb08" 800]
+        `shouldBe` [CAnnouncementAccepted "eb09" 800, CEBHeader "eb08" 800, CUndetailed, CNewTip rb64T 800, CAnnouncementAccepted "eb08" 800, CRBAnnounces rb64T (Just "eb08"), CEBValidated "eb08" 800, CVoted "eb08" 800, CVoteAcquired "eb08" 800]
     -- A slot battle in a log naming pools (w47): two RBs share slot 900, only
     -- pool p1's announces an EB, and pool p2's wins the tie-break.  The
     -- announcement names its pool, the adoption its tip's issuer, so the

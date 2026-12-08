@@ -193,6 +193,35 @@ slotBattleValidatedLate =
     <> [CSlot 2, CSlot 3, CSlot 4, CVoted "ebB" 1]
     <> [CSlot s | s <- [5 .. 8]]
 
+-- | The same slot battle with @EbValidated@ only in the next slot: the block's
+--   announcement has to come from reading ahead.
+slotBattleValidatedNextSlot :: [ChainEvent]
+slotBattleValidatedNextSlot =
+  [ CSlot 0
+  , CSlot 1
+  , CAnnouncementAccepted "ebA" 1
+  , CEBHeader "ebB" 1
+  , CEBAcquired "ebA" 1
+  , CEBAcquired "ebB" 1
+  ]
+    <> adopt "rb1a" 1 Nothing
+    <> adopt "rb1b" 1 Nothing
+    <> [CSlot 2, CAnnouncementAccepted "ebB" 1, CRBAnnounces "rb1b" (Just "ebB"), CEBValidated "ebB" 1]
+    <> [CSlot 3, CSlot 4, CVoted "ebB" 1]
+    <> [CSlot s | s <- [5 .. 8]]
+
+-- | A log that traces validation (another EB is validated in slot 0), with an EB
+--   whose body arrives in slot 1 and which is validated in the given slot, if at
+--   all; voted in slot 4 if asked.
+validatedAt :: Maybe Integer -> Bool -> [ChainEvent]
+validatedAt mValid voted =
+  [CSlot 0, CEBValidated "other" 0, CSlot 1, CAnnouncementAccepted "eb" 1, CEBAcquired "eb" 1]
+    <> adopt "rb1" 1 Nothing
+    <> concat
+      [ CSlot s : [CEBValidated "eb" 1 | mValid == Just (toInteger s)] <> [CVoted "eb" 1 | voted, s == 4]
+      | s <- [2 .. 9]
+      ]
+
 -- | A repeat vote far from the original, and the bounded window a windowed verifier
 --   would see when it reaches slot 20: overlap is 4, so the window starts at 16 and
 --   contains neither the announcement nor the first vote.
@@ -378,6 +407,16 @@ chainVerifier = do
       fromLog adoptedAndVotedLate `shouldBe` "ok"
     it "accepts a vote for the slot battle's winner named after both adoptions" $
       fromLog slotBattleValidatedLate `shouldBe` "ok"
+    it "accepts a vote for the slot battle's winner named in the next slot" $
+      fromLog slotBattleValidatedNextSlot `shouldBe` "ok"
+    it "owes no vote for an EB the node never validated, body or not" $
+      fromLog (validatedAt Nothing False) `shouldBe` "ok"
+    it "owes a vote for an EB validated inside the window" $
+      fromLog (validatedAt (Just 3) False) `shouldNotBe` "ok"
+    it "accepts a vote for an EB validated before it" $
+      fromLog (validatedAt (Just 3) True) `shouldBe` "ok"
+    it "refuses a vote for an EB not yet validated, where the log traces validation" $
+      fromLog (validatedAt Nothing True) `shouldNotBe` "ok"
     it "refuses a vote for an EB whose ranking block the node never adopted" $
       fromLog votedNotAdopted `shouldNotBe` "ok"
 
