@@ -222,6 +222,43 @@ validatedAt mValid voted =
       | s <- [2 .. 9]
       ]
 
+-- | A log marked as tracing validation that has shown no @EbValidated@ yet, as a
+--   verifier started mid-log sees it: an EB with its body but never validated
+--   owes no vote.
+markedUnvalidated :: [ChainEvent]
+markedUnvalidated =
+  [CTracesValidation, CSlot 0, CSlot 1, CAnnouncementAccepted "eb" 1, CEBAcquired "eb" 1]
+    <> adopt "rb1" 1 Nothing
+    <> [CSlot s | s <- [2 .. 9]]
+
+-- | The EB a ranking block announces, named by @EbValidated@ two slots after the
+--   block's adoption, then voted for.
+validatedTwoSlotsLate :: [ChainEvent]
+validatedTwoSlotsLate =
+  [ CSlot 0
+  , CSlot 1
+  , CAnnouncementAccepted "ebA" 1
+  , CEBHeader "ebB" 1
+  , CEBAcquired "ebA" 1
+  ]
+    <> adopt "rb1" 1 Nothing
+    <> [CSlot 2, CSlot 3, CEBAcquired "ebB" 1, CAnnouncementAccepted "ebB" 1, CRBAnnounces "rb1" (Just "ebB"), CEBValidated "ebB" 1]
+    <> [CSlot 4, CVoted "ebB" 1]
+    <> [CSlot s | s <- [5 .. 8]]
+
+-- | One EB hash in two slots: the EB of slot 1 is superseded, and the producer of
+--   slot 3 endorses the same transactions, so its EB has the same hash.  The node
+--   votes for the second.
+hashReused :: [ChainEvent]
+hashReused =
+  [CSlot 0, CSlot 1, CAnnouncementAccepted "eb" 1, CEBAcquired "eb" 1]
+    <> adopt "rb1" 1 Nothing
+    <> [CSlot 2, CSlot 3, CAnnouncementAccepted "eb" 3, CEBAcquired "eb" 3]
+    <> adopt "rb3" 3 (Just "rb1")
+    <> [CSlot 4, CNotVoted "eb" 1 "Superseded (SlotNo 3)"]
+    <> [CSlot 5, CSlot 6, CVoted "eb" 3]
+    <> [CSlot s | s <- [7 .. 11]]
+
 -- | A repeat vote far from the original, and the bounded window a windowed verifier
 --   would see when it reaches slot 20: overlap is 4, so the window starts at 16 and
 --   contains neither the announcement nor the first vote.
@@ -417,6 +454,12 @@ chainVerifier = do
       fromLog (validatedAt (Just 3) True) `shouldBe` "ok"
     it "refuses a vote for an EB not yet validated, where the log traces validation" $
       fromLog (validatedAt Nothing True) `shouldNotBe` "ok"
+    it "owes no vote for an unvalidated EB in a log marked as tracing validation" $
+      fromLog markedUnvalidated `shouldBe` "ok"
+    it "accepts a vote for an EB its ranking block is tied to two slots late" $
+      fromLog validatedTwoSlotsLate `shouldBe` "ok"
+    it "tells apart two EBs with one hash in different slots" $
+      fromLog hashReused `shouldBe` "ok"
     it "refuses a vote for an EB whose ranking block the node never adopted" $
       fromLog votedNotAdopted `shouldNotBe` "ok"
 

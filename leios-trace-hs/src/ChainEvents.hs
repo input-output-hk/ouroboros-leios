@@ -75,6 +75,10 @@ data ChainEvent
   | -- | @EbValidated@: the node validated an EB (ebHash, ebSlot), which it does
     --   before voting for it.
     CEBValidated !Text !Word64
+  | -- | The log comes from a node that traces validation (11.2.3 on), so an EB
+    --   without @EbValidated@ was not validated.  Emitted once, at the first
+    --   line only such a node logs.
+    CTracesValidation
   | -- | @LeiosVoted@: the SUT cast a vote (ebHash, EB's slot).
     CVoted !Text !Word64
   | -- | @LeiosVoteAcquired@: the SUT received a vote (ebHash, EB's slot).
@@ -139,6 +143,8 @@ data Raw
   | -- | @EbValidated@: election slot, ebHash.  It names the EB the adopted RB
     --   announces, as 'RawAnn' without a pool, and says the EB was validated.
     RawValidated !Word64 !Text
+  | -- | a line only a node that traces validation logs, and what it says.
+    RawModern !Raw
   | -- | a new selection: the tip (rbHash, slot), the tip's issuer where the
     --   trace names it, and, at @DDetailed@, the adopted headers (hash, slot,
     --   block number), oldest first.  Records rbHash -> slot for vote
@@ -178,6 +184,8 @@ data LinkState = LinkState
   -- ^ The slot of the last tick emitted, logged or opened by the clock.
   , lsTip :: !(Maybe (Text, Word64))
   -- ^ The tip of the selected chain: its hash and slot.
+  , lsModern :: !Bool
+  -- ^ Whether 'CTracesValidation' has been emitted.
   }
 
 -- | The network's slot clock, from the Shelley genesis: the system start and
@@ -198,7 +206,7 @@ slotAt (SlotClock start len) t
 
 emptyLinkState :: LinkState
 emptyLinkState =
-  LinkState Map.empty Map.empty Nothing Nothing Map.empty Set.empty Map.empty Map.empty Map.empty Nothing Nothing
+  LinkState Map.empty Map.empty Nothing Nothing Map.empty Set.empty Map.empty Map.empty Map.empty Nothing Nothing False
 
 -- | Parse a whole node.log, keeping only the Leios events and preserving order.
 --
@@ -289,6 +297,9 @@ parseNodeLogWith clock =
           , [CAnnouncementAccepted ebHash slot | fresh]
               <> [CRBAnnounces rb (Just ebHash) | rb <- maybeToList late]
           )
+    RawModern r ->
+      let (st1, evs) = step st{lsModern = True} r
+       in (st1, [CTracesValidation | not (lsModern st)] <> evs)
     RawValidated slot ebHash ->
       let (st1, evs) = step st (RawAnn slot ebHash Nothing)
        in (st1, evs <> [CEBValidated ebHash slot])
@@ -385,13 +396,13 @@ pRaw = withObject "logline" $ \o -> do
     -- delivers the EB header; validation names the EB the chain head announces.
     "LeiosNotify.Remote.Receive.BlockAnnouncement" -> do
       m <- d .: "msg"
-      RawHdr <$> m .: "ebSlot" <*> m .: "ebHash"
+      fmap RawModern . RawHdr <$> m .: "ebSlot" <*> m .: "ebHash"
     "Consensus.LeiosKernel.EbValidated" ->
-      RawValidated <$> d .: "ebSlot" <*> d .: "ebHash"
+      fmap RawModern . RawValidated <$> d .: "ebSlot" <*> d .: "ebHash"
     "Consensus.LeiosKernel.Voted" -> vote True d
     "Consensus.LeiosKernel.VoteAcquired" -> vote False d
     -- 11.2.3 moved received votes to the peer namespace.
-    "Consensus.LeiosPeer.VoteAcquired" -> vote False d
+    "Consensus.LeiosPeer.VoteAcquired" -> RawModern <$> vote False d
     "Consensus.LeiosKernel.NotVoted" ->
       RawNotVoted <$> d .: "ebHash" <*> d .: "ebSlot" <*> d .: "reason"
     "Mempool.AddedTx" -> mempoolBytes d
