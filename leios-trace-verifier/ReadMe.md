@@ -125,6 +125,23 @@ node has to run with the following in its `TraceOptions`:
 The configurations in `testnet/config/` and `demo/*-devnet/config/` set them.
 The verifier refuses a log whose selections carry no headers.
 
+The chain verifier also reads peer votes (`Consensus.LeiosPeer.VoteAcquired`)
+and EB headers (`LeiosNotify.Remote.Receive.BlockAnnouncement`), which the node
+logs only at `Debug`.  The pinned `testnet/config/config.json` is meant for
+stake pool operators and logs these namespaces at `Info` and `Notice`, so when
+verifying a testnet node, raise them as follows:
+
+```json
+"Consensus.LeiosPeer": { "severity": "Debug", "maxFrequency": 0 },
+"LeiosNotify.Remote": { "severity": "Debug", "maxFrequency": 0 },
+"LeiosNotify.Remote.Receive.Votes": { "severity": "Silence" },
+"LeiosNotify.Remote.Send.Votes": { "severity": "Silence" }
+```
+
+Without them, peer votes silently drop out and the node's own votes fail with
+"Current EB hash does not match".  Silencing the per-message vote traces keeps
+the log size down; the verifier does not read them.
+
 
 ## Test cases for trace verify and conformance tests
 
