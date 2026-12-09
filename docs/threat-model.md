@@ -1,7 +1,7 @@
 ---
 title: Leios threat model
 status: Draft
-version: 0.6
+version: 0.7
 author:
   - Sebastian Nagel <sebastian.nagel@iohk.io>
   - Giorgos Panagiotakos <giorgos.panagiotakos@iohk.io>
@@ -21,6 +21,7 @@ This document is a living artifact and will be updated as implementation progres
 
 | Version | Date       | Changes                                                               |
 |---------|------------|-----------------------------------------------------------------------|
+| 0.7     | 2026-12-08 | Add Red Team validation results and engineering mitigations for Trojan Horse EB (T13) and transaction flood (T24–T26) attacks. |
 | 0.6     | 2026-11-30 | Add threat mitigation summaries.                                      |
 | 0.5     | 2026-09-29 | Regroup MEV threats into own section, merge T35 into T19, reassign T35|
 | 0.4     | 2026-04-10 | Add adaptive key corruption scenarios                                 |
@@ -198,9 +199,11 @@ The incentive structure of Leios is designed such that most inaction attacks are
 
 **Impact**: These attacks primarily reduce protocol throughput rather than compromising safety. Invalid submissions create computational overhead for validation but are quickly detected and discarded. The economic incentives generally discourage such behavior since attackers forfeit their own rewards while providing minimal disruption to the network.
 
-**Assets Affected**: High Throughput, Operational Sustainability
+**Assets Affected**: High Throughput, Operational Sustainability, Transaction Validity, Availability, and Determinism (A3)
 
 **Mitigation**: The protocol's incentive structure provides the primary defense - participants who don't fulfill their roles receive proportionally reduced rewards. Cryptographic validation quickly identifies and discards invalid submissions to avoid assymetric resource attacks. The voting committee mechanism in Leios provides additional resilience by requiring multiple participants for EB certification, so individual node inaction has limited impact.
+
+**Validation**: During the Red Team engagement (20.07.2026 – 07.12.2026), a Trojan Horse EB attack, a variant of [T13](red-team-threat-model-summary.md#t13-reference-invalid-transactions-in-eb), was run on the proto-devnet and the Musashi testnet. A producer with roughly 20% stake announced an EB whose transaction bodies matched the manifest hashes but were malformed. Honest committee members fetched the EB and certified it, and the malformed bodies surfaced only after certification, crashing committee nodes. Because certification did not depend on full validation of the transaction closure, invalid transactions in a certified EB put ledger state at risk of corruption, including unauthorized fund drain. The engineering fix enforces strict pre-vote validation with full-closure verification: a committee member votes only after it has fetched and validated every transaction the EB references, so an EB carrying unavailable, malformed or invalid transactions cannot reach quorum. Retests against the patched nodes confirmed that Trojan Horse EBs are rejected before voting.
 
 > [!WARNING]
 >
@@ -212,7 +215,7 @@ The incentive structure of Leios is designed such that most inaction attacks are
 | T10 | Decline to vote                      | Lower throughput                 | Stake for voting eligibility | Reduced rewards                          |
 | T11 | Create invalid EB                    | Lower throughput, resource waste | Stake for block production   | Reduced rewards, validate before forward |
 | T12 | Create invalid vote                  | Lower throughput, resource waste | Stake for voting eligibility | Reduced rewards, validate before forward |
-| T13 | Reference invalid transactions in EB | Lower throughput, resource waste | Stake for block production   | Reduced rewards, validate before forward |
+| T13 | Reference invalid transactions in EB | Ledger state corruption, unauthorized fund drain (Mitigated; previously assessed as lower throughput/resource waste) | Stake for block production   | Strict pre-vote validation, full-closure verification, reduced rewards |
 | T14 | Include invalid certificate in RB    | Lower throughput, resource waste | Stake for block production   | Certificate verification                 |
 | T15 | Forge certificate without quorum     | Manipulate transaction inclusion | Cryptographic attack         | Strong BLS cryptography                  |
 
@@ -328,18 +331,20 @@ Mempool partitioning differs from eclipse attacks on voting/diffusion in that it
 
 **Impact**: These attacks primarily reduce effective transaction throughput while wasting computational and network resources. Invalid transactions consume validation cycles before being discarded. Conflicting transactions force nodes to process multiple alternatives when only one can succeed. Mempool partitioning can create scenarios where different block producers have inconsistent transaction views, potentially leading to conflicting EBs that don't reach quorum (in time) wasting voting resources. The honeypot variant creates artificial high-volume traffic that appears legitimate but provides low practical utility.
 
-**Assets Affected**: High Throughput, Operational Sustainability
+**Assets Affected**: High Throughput, Operational Sustainability, Blockchain Liveness (A2)
 
 **Mitigation**: Transaction validation and fee mechanisms provide primary defense against invalid submissions. Pull-based transaction diffusion and strict mempool limits help contain resource consumption. Linear Leios' design prevents conflicting transactions from reaching permanent storage, limiting long-term impact. Additionally, endorsed transactions extend the mempool view through block diffusion, which is significantly harder to eclipse than upstream transaction propagation. However, mempool partitioning currently lacks specific countermeasures due to the directional nature of transaction flow. Detection of artificial transaction patterns is challenging since legitimate congestion can appear similar to attack traffic. Attacks that depend on localized mempool consistency conditions can mitigated by appropriately parameterizing L_diff so that it can accommodate the diffusion of fully unknown EBs.
+
+**Validation**: During the Red Team engagement (20.07.2026 – 07.12.2026), transaction flood experiments covering [T24](red-team-threat-model-summary.md#t24-submit-duplicate-transactions), [T25](red-team-threat-model-summary.md#t25-submit-invalid-transactions) and [T26](red-team-threat-model-summary.md#t26-submit-conflicting-transactions) were run on the proto-devnet and the Musashi testnet. Pull-based node-to-node diffusion limited duplicate announcements to one fetch and one validation per transaction, but sustained floods saturated the transaction processing pipeline: on Musashi, ten adversarial nodes submitting duplicate computation-heavy transactions (BLS key re-registrations) caused a fourfold increase in skipped EBs and more than halved throughput compared with the same network under normal load. The engineering countermeasures rate-limit mempool ingress, throttle the resources available to transaction validation, and prioritize work within the validation pipeline. Retests under comparable flood loads confirmed that the degradation is mitigated.
 
 > [!NOTE]
 > Linear Leios prevents conflicting transactions from reaching permanent storage, so impact is limited to temporary and mostly local resource waste. This is not the case for protocol variants with decoupled, concurrent block production (of EBs or IBs) where conflicting transactions would largely be "unpaid".
 
 | #   | Method                                       | Effect                                     | Resources                              | Mitigation                                |
 |-----|----------------------------------------------|--------------------------------------------|----------------------------------------|-------------------------------------------|
-| T24 | Submit duplicate transactions                | Resource waste                             | Network bandwidth                      | Pull-based diffusion, validation          |
-| T25 | Submit invalid transactions                  | Resource waste                             | Network bandwidth                      | Validation before propagation             |
-| T26 | Submit conflicting transactions              | Processing waste, only one succeeds        | Transaction fees per conflict          | Linear Leios design                       |
+| T24 | Submit duplicate transactions                | Resource waste, throughput degradation under flood load (Mitigated) | Network bandwidth                      | Ingress rate-limiting, pull-based diffusion, validation prioritization |
+| T25 | Submit invalid transactions                  | Resource waste, throughput degradation under flood load (Mitigated) | Network bandwidth                      | Ingress rate-limiting, validation before propagation, validation prioritization |
+| T26 | Submit conflicting transactions              | Processing waste, only one succeeds, throughput degradation under flood load (Mitigated) | Transaction fees per conflict          | Ingress rate-limiting, validation prioritization, Linear Leios design |
 | T27 | Mempool partitioning via network control     | Inconsistent mempools, conflicting EBs, delayed certified EB delivery     | Network infrastructure control         | Limited: directional flow difference, worst-case L_diff parameterization      |
 | T28 | Honeypot contract creating transaction races | Artificial high-volume conflicting traffic | Contract deployment costs / incentives | Limited: attacker pays for some conflicts |
 
