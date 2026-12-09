@@ -132,6 +132,8 @@ isLeiosActivity :: ChainEvent -> Bool
 isLeiosActivity ev = case ev of
   CEBForged{} -> True
   CEBAcquired{} -> True
+  CEBHeader{} -> True
+  CEBValidated{} -> True
   CAnnouncementAccepted{} -> True
   CVoted{} -> True
   CVoteAcquired{} -> True
@@ -538,6 +540,9 @@ runSegmented report ts query = loop [] Nothing Nothing Batch 0 []
   -- are 'already', and read its reports for the ticks among them.
   openStream seg n already more = do
     let cd = segCD seg
+        -- The log is also the verifier's 'l', which the stream reads only for
+        -- the EB bodies it holds, and only as far as the slot being verified.
+        evs = already <> more
         reports =
           verifyChainStreamFromSlot
             (cdNumParties cd)
@@ -549,9 +554,9 @@ runSegmented report ts query = loop [] Nothing Nothing Batch 0 []
             (fromMaybe [] (cdWinningSlots cd))
             True
             (cdMaxRBBody cd)
-            []
+            evs
             (segStart seg)
-            (already <> more)
+            evs
         st0 =
           Stream
             { stReports = reports

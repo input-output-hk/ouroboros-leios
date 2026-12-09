@@ -131,6 +131,134 @@ adoptedPastAnnouncer =
     <> adopt "rb2" 2 (Just "rb1")
     <> [CSlot s | s <- [3 .. 8]]
 
+-- | A slot battle: the announcer is adopted, then a competing ranking block of
+--   the same slot that announces nothing wins and heads the chain.  Nothing
+--   is then votable.  Without the log's tie between ranking block and EB, the
+--   slot alone credits the winner with the loser's EB, and abstaining fails.
+slotBattleLost :: Bool -> [ChainEvent]
+slotBattleLost linked =
+  [ CSlot 0
+  , CSlot 1
+  , CAnnouncementAccepted "eb" 1
+  , CEBAcquired "eb" 1
+  ]
+    <> [CRBAnnounces "rb1a" (Just "eb") | linked]
+    <> adopt "rb1a" 1 Nothing
+    <> [CRBAnnounces "rb1b" Nothing | linked]
+    <> adopt "rb1b" 1 Nothing
+    <> [CSlot s | s <- [2 .. 8]]
+
+-- | An EB announced and adopted at slot 1 whose body arrives only in the given
+--   slot, if at all; the node never votes.  Until the body is there the node
+--   cannot have validated the EB, so it owes no vote for it.
+bodyAt :: Maybe Integer -> [ChainEvent]
+bodyAt mBody =
+  [CSlot 0, CSlot 1, CAnnouncementAccepted "eb" 1]
+    <> adopt "rb1" 1 Nothing
+    <> concat [CSlot s : [CEBAcquired "eb" 1 | mBody == Just (toInteger s)] | s <- [2 .. 9]]
+
+-- | A vote for an EB whose body never arrived: the node cannot have validated it.
+votedWithoutBody :: [ChainEvent]
+votedWithoutBody =
+  [CSlot 0, CSlot 1, CAnnouncementAccepted "eb" 1]
+    <> adopt "rb1" 1 Nothing
+    <> [CSlot 2, CSlot 3, CSlot 4, CVoted "eb" 1]
+    <> [CSlot s | s <- [5 .. 8]]
+
+-- | The ranking block of slot 1 reaches the node only in slot 4, which adopts it
+--   and votes for its EB in the same slot, as the CIP allows.
+adoptedAndVotedLate :: [ChainEvent]
+adoptedAndVotedLate =
+  [CSlot 0, CSlot 1, CAnnouncementAccepted "eb" 1, CEBAcquired "eb" 1]
+    <> [CSlot 2, CSlot 3, CSlot 4]
+    <> adopt "rb1" 1 Nothing
+    <> [CVoted "eb" 1]
+    <> [CSlot s | s <- [5 .. 8]]
+
+-- | A slot battle as an 11.2.3 node logs it: two EBs' headers for slot 1, both
+--   ranking blocks adopted, and only then @EbValidated@ naming the winner's EB,
+--   which the node votes for.
+slotBattleValidatedLate :: [ChainEvent]
+slotBattleValidatedLate =
+  [ CSlot 0
+  , CSlot 1
+  , CAnnouncementAccepted "ebA" 1
+  , CEBHeader "ebB" 1
+  , CEBAcquired "ebA" 1
+  , CEBAcquired "ebB" 1
+  ]
+    <> adopt "rb1a" 1 Nothing
+    <> adopt "rb1b" 1 Nothing
+    <> [CAnnouncementAccepted "ebB" 1, CRBAnnounces "rb1b" (Just "ebB")]
+    <> [CSlot 2, CSlot 3, CSlot 4, CVoted "ebB" 1]
+    <> [CSlot s | s <- [5 .. 8]]
+
+-- | The same slot battle with @EbValidated@ only in the next slot: the block's
+--   announcement has to come from reading ahead.
+slotBattleValidatedNextSlot :: [ChainEvent]
+slotBattleValidatedNextSlot =
+  [ CSlot 0
+  , CSlot 1
+  , CAnnouncementAccepted "ebA" 1
+  , CEBHeader "ebB" 1
+  , CEBAcquired "ebA" 1
+  , CEBAcquired "ebB" 1
+  ]
+    <> adopt "rb1a" 1 Nothing
+    <> adopt "rb1b" 1 Nothing
+    <> [CSlot 2, CAnnouncementAccepted "ebB" 1, CRBAnnounces "rb1b" (Just "ebB"), CEBValidated "ebB" 1]
+    <> [CSlot 3, CSlot 4, CVoted "ebB" 1]
+    <> [CSlot s | s <- [5 .. 8]]
+
+-- | A log that traces validation (another EB is validated in slot 0), with an EB
+--   whose body arrives in slot 1 and which is validated in the given slot, if at
+--   all; voted in slot 4 if asked.
+validatedAt :: Maybe Integer -> Bool -> [ChainEvent]
+validatedAt mValid voted =
+  [CSlot 0, CEBValidated "other" 0, CSlot 1, CAnnouncementAccepted "eb" 1, CEBAcquired "eb" 1]
+    <> adopt "rb1" 1 Nothing
+    <> concat
+      [ CSlot s : [CEBValidated "eb" 1 | mValid == Just (toInteger s)] <> [CVoted "eb" 1 | voted, s == 4]
+      | s <- [2 .. 9]
+      ]
+
+-- | A log marked as tracing validation that has shown no @EbValidated@ yet, as a
+--   verifier started mid-log sees it: an EB with its body but never validated
+--   owes no vote.
+markedUnvalidated :: [ChainEvent]
+markedUnvalidated =
+  [CTracesValidation, CSlot 0, CSlot 1, CAnnouncementAccepted "eb" 1, CEBAcquired "eb" 1]
+    <> adopt "rb1" 1 Nothing
+    <> [CSlot s | s <- [2 .. 9]]
+
+-- | The EB a ranking block announces, named by @EbValidated@ two slots after the
+--   block's adoption, then voted for.
+validatedTwoSlotsLate :: [ChainEvent]
+validatedTwoSlotsLate =
+  [ CSlot 0
+  , CSlot 1
+  , CAnnouncementAccepted "ebA" 1
+  , CEBHeader "ebB" 1
+  , CEBAcquired "ebA" 1
+  ]
+    <> adopt "rb1" 1 Nothing
+    <> [CSlot 2, CSlot 3, CEBAcquired "ebB" 1, CAnnouncementAccepted "ebB" 1, CRBAnnounces "rb1" (Just "ebB"), CEBValidated "ebB" 1]
+    <> [CSlot 4, CVoted "ebB" 1]
+    <> [CSlot s | s <- [5 .. 8]]
+
+-- | One EB hash in two slots: the EB of slot 1 is superseded, and the producer of
+--   slot 3 endorses the same transactions, so its EB has the same hash.  The node
+--   votes for the second.
+hashReused :: [ChainEvent]
+hashReused =
+  [CSlot 0, CSlot 1, CAnnouncementAccepted "eb" 1, CEBAcquired "eb" 1]
+    <> adopt "rb1" 1 Nothing
+    <> [CSlot 2, CSlot 3, CAnnouncementAccepted "eb" 3, CEBAcquired "eb" 3]
+    <> adopt "rb3" 3 (Just "rb1")
+    <> [CSlot 4, CNotVoted "eb" 1 "Superseded (SlotNo 3)"]
+    <> [CSlot 5, CSlot 6, CVoted "eb" 3]
+    <> [CSlot s | s <- [7 .. 11]]
+
 -- | A repeat vote far from the original, and the bounded window a windowed verifier
 --   would see when it reaches slot 20: overlap is 4, so the window starts at 16 and
 --   contains neither the announcement nor the first vote.
@@ -287,6 +415,10 @@ chainVerifier = do
       fromLog adoptedAtAnnouncer `shouldNotBe` "ok"
     it "closes the window when the tip moves past the announcer" $
       fromLog adoptedPastAnnouncer `shouldBe` "ok"
+    it "owes no vote when the slot battle's winner announces nothing" $
+      fromLog (slotBattleLost True) `shouldBe` "ok"
+    it "falls back to the slot when the log does not tie RB and EB" $
+      fromLog (slotBattleLost False) `shouldNotBe` "ok"
     it "refuses a repeat vote in the slot after the legal one" $
       fromLog votedTwice `shouldNotBe` "ok"
     it "refuses a repeat vote long after the legal one" $
@@ -300,6 +432,34 @@ chainVerifier = do
     -- says nothing about how far back a spurious event may reach.
     it "loses a stale vote when the prefix cannot see the announcement" $
       verifyFrom 16 windowOfVotedTwiceFar `shouldBe` "ok"
+    it "owes no vote for an EB whose body never arrives" $
+      fromLog (bodyAt Nothing) `shouldBe` "ok"
+    it "owes no vote for an EB whose body arrives after the deadline" $
+      fromLog (bodyAt (Just 9)) `shouldBe` "ok"
+    it "owes a vote for an EB whose body arrives inside the window" $
+      fromLog (bodyAt (Just 3)) `shouldNotBe` "ok"
+    it "refuses a vote for an EB whose body never arrived" $
+      fromLog votedWithoutBody `shouldNotBe` "ok"
+    it "accepts a vote cast in the slot that adopts its late ranking block" $
+      fromLog adoptedAndVotedLate `shouldBe` "ok"
+    it "accepts a vote for the slot battle's winner named after both adoptions" $
+      fromLog slotBattleValidatedLate `shouldBe` "ok"
+    it "accepts a vote for the slot battle's winner named in the next slot" $
+      fromLog slotBattleValidatedNextSlot `shouldBe` "ok"
+    it "owes no vote for an EB the node never validated, body or not" $
+      fromLog (validatedAt Nothing False) `shouldBe` "ok"
+    it "owes a vote for an EB validated inside the window" $
+      fromLog (validatedAt (Just 3) False) `shouldNotBe` "ok"
+    it "accepts a vote for an EB validated before it" $
+      fromLog (validatedAt (Just 3) True) `shouldBe` "ok"
+    it "refuses a vote for an EB not yet validated, where the log traces validation" $
+      fromLog (validatedAt Nothing True) `shouldNotBe` "ok"
+    it "owes no vote for an unvalidated EB in a log marked as tracing validation" $
+      fromLog markedUnvalidated `shouldBe` "ok"
+    it "accepts a vote for an EB its ranking block is tied to two slots late" $
+      fromLog validatedTwoSlotsLate `shouldBe` "ok"
+    it "tells apart two EBs with one hash in different slots" $
+      fromLog hashReused `shouldBe` "ok"
     it "refuses a vote for an EB whose ranking block the node never adopted" $
       fromLog votedNotAdopted `shouldNotBe` "ok"
 

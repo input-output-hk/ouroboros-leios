@@ -11,10 +11,11 @@ module Spec.ChainEvents (
   chainEvents,
 ) where
 
-import ChainEvents (ChainEvent (..), parseNodeLog)
+import ChainEvents (ChainEvent (..), SlotClock (..), parseNodeLog, parseNodeLogWith)
 import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Data.Text (Text)
 import qualified Data.Text as T
+import Data.Time (UTCTime (..), fromGregorian)
 import Test.Hspec (Spec, describe, it, shouldBe)
 
 parse :: [BSL8.ByteString] -> [ChainEvent]
@@ -26,6 +27,11 @@ rb64 = BSL8.concat (replicate 32 "ab")
 
 rb64T :: Text
 rb64T = T.replicate 32 "ab"
+
+-- | A peer's EB announcement (11.2.3 shape): ebHash, slot, connection.
+ann :: BSL8.ByteString -> Int -> BSL8.ByteString -> BSL8.ByteString
+ann h s c =
+  "{\"ns\":\"LeiosNotify.Remote.Receive.BlockAnnouncement\",\"data\":{\"kind\":\"Recv\",\"msg\":{\"ebBodySize\":2925,\"ebHash\":\"" <> h <> "\",\"ebSlot\":" <> BSL8.pack (show s) <> ",\"kind\":\"MsgLeiosBlockAnnouncement\"},\"peer\":{\"connectionId\":\"" <> c <> "\"}}}"
 
 -- | A 64-hex-char block hash named by a short prefix.
 hx :: Text -> Text
@@ -59,6 +65,35 @@ selectionLine ns kind tip s hs =
       <> "\",\"headers\":["
       <> T.intercalate "," hs
       <> "]}}"
+
+-- | An announcement naming the pool that won the election slot (w47 shape).
+annPool :: BSL8.ByteString -> Int -> BSL8.ByteString -> BSL8.ByteString
+annPool h s p =
+  "{\"ns\":\"Consensus.LeiosKernel.AnnouncementAccepted\",\"data\":{\"kind\":\"LeiosAnnouncementAccepted\",\"ebHash\":\"" <> h <> "\",\"electionSlot\":" <> BSL8.pack (show s) <> ",\"electionPool\":\"" <> p <> "\",\"ebBodySize\":1,\"equivocation\":false}}"
+
+-- | A selection event naming the new tip's issuer.
+selPool :: Text -> Text -> Text -> Integer -> Text -> [Text] -> BSL8.ByteString
+selPool ns kind tip s issuer hs =
+  BSL8.pack . T.unpack $
+    "{\"ns\":\""
+      <> ns
+      <> "\",\"data\":{\"kind\":\""
+      <> kind
+      <> "\",\"newSuffixSelectView\":{\"issuerHash\":\""
+      <> issuer
+      <> "\",\"kind\":\"PraosTiebreakerView\"},\"newtip\":\""
+      <> hx tip
+      <> "@"
+      <> T.pack (show s)
+      <> "\",\"headers\":["
+      <> T.intercalate "," hs
+      <> "]}}"
+
+-- | The SUT's RB-keyed vote (w47 shape).
+voteOn :: Text -> BSL8.ByteString
+voteOn rb =
+  BSL8.pack . T.unpack $
+    "{\"ns\":\"Consensus.LeiosKernel.Voted\",\"data\":{\"kind\":\"LeiosVoted\",\"vote\":{\"rbHash\":\"" <> rb <> "\",\"voterId\":3}}}"
 
 added, switched :: Text -> Integer -> Integer -> [Text] -> BSL8.ByteString
 added tip s _ = selectionLine "ChainDB.AddBlockEvent.AddedToCurrentChain" "AddedToCurrentChain" tip s
@@ -103,6 +138,50 @@ chainEvents = do
         , "{\"ns\":\"Consensus.LeiosKernel.VoteAcquired\",\"data\":{\"kind\":\"LeiosVoteAcquired\",\"vote\":{\"rbHash\":\"" <> rb64 <> "\",\"voterId\":32}}}"
         ]
         `shouldBe` [CAnnouncementAccepted "eb05" 300, CUndetailed, CNewTip rb64T 300, CVoted "eb05" 300, CVoteAcquired "eb05" 300]
+    -- 11.2.3 nodes no longer trace AnnouncementAccepted.  The first peer
+    -- BlockAnnouncement for a slot stands in for it, a later EB of the same
+    -- slot (a slot battle) is only received, and EbValidated, which names the
+    -- EB of the RB the node adopted, corrects the guess.  LeiosVoted names the
+    -- EB itself; received votes, now in the LeiosPeer namespace, resolve
+    -- through the RB.
+    it "resolves 11.2.3 announcements and votes, through a slot battle" $
+      parse
+        [ ann "eb09" 800 "a b"
+        , ann "eb08" 800 "a b"
+        , ann "eb09" 800 "a c"
+        , "{\"ns\":\"ChainDB.AddBlockEvent.AddedToCurrentChain\",\"data\":{\"kind\":\"AddedToCurrentChain\",\"newtip\":\"" <> rb64 <> "@800\"}}"
+        , "{\"ns\":\"Consensus.LeiosKernel.EbValidated\",\"data\":{\"applied\":123,\"ebHash\":\"eb08\",\"ebSlot\":800,\"kind\":\"LeiosEbValidated\",\"reapplied\":2065}}"
+        , "{\"ns\":\"Consensus.LeiosKernel.Voted\",\"data\":{\"ebHash\":\"eb08\",\"ebSlot\":800,\"kind\":\"LeiosVoted\",\"vote\":{\"rbHash\":\"" <> rb64 <> "\",\"voterId\":148}}}"
+        , "{\"ns\":\"Consensus.LeiosPeer.VoteAcquired\",\"data\":{\"kind\":\"LeiosVoteAcquired\",\"peer\":{\"connectionId\":\"a b\"},\"tally\":4.4e-3,\"vote\":{\"rbHash\":\"" <> rb64 <> "\",\"voterId\":135},\"weight\":4.3e-3}}"
+        ]
+        `shouldBe` [CTracesValidation, CAnnouncementAccepted "eb09" 800, CEBHeader "eb08" 800, CUndetailed, CNewTip rb64T 800, CAnnouncementAccepted "eb08" 800, CRBAnnounces rb64T (Just "eb08"), CEBValidated "eb08" 800, CVoted "eb08" 800, CVoteAcquired "eb08" 800]
+    -- A slot battle in a log naming pools (w47): two RBs share slot 900, only
+    -- pool p1's announces an EB, and pool p2's wins the tie-break.  The
+    -- announcement names its pool, the adoption its tip's issuer, so the
+    -- winner announces nothing.  An announcement arriving after its RB links
+    -- to it late, and a vote on an RB resolves through the RB's own EB.
+    it "links RBs to EBs by pool through a slot battle (w47)" $
+      parse
+        [ annPool "eb10" 900 "p1"
+        , selPool "ChainDB.AddBlockEvent.AddedToCurrentChain" "AddedToCurrentChain" "a" 900 "p1" [hdr "a" 900 1]
+        , selPool "ChainDB.AddBlockEvent.SwitchedToAFork" "TraceAddBlockEvent.SwitchedToAFork" "b" 900 "p2" [hdr "b" 900 1]
+        , selPool "ChainDB.AddBlockEvent.AddedToCurrentChain" "AddedToCurrentChain" "c" 950 "p3" [hdr "c" 950 2]
+        , annPool "eb11" 950 "p3"
+        , voteOn (hx "c")
+        ]
+        `shouldBe` [ CAnnouncementAccepted "eb10" 900
+                   , CRBAnnounces (hx "a") (Just "eb10")
+                   , CAdopted (hx "a") 900 Nothing
+                   , CNewTip (hx "a") 900
+                   , CRBAnnounces (hx "b") Nothing
+                   , CAdopted (hx "b") 900 Nothing
+                   , CNewTip (hx "b") 900
+                   , CAdopted (hx "c") 950 (Just (hx "b"))
+                   , CNewTip (hx "c") 950
+                   , CAnnouncementAccepted "eb11" 950
+                   , CRBAnnounces (hx "c") (Just "eb11")
+                   , CVoted "eb11" 950
+                   ]
     -- An RB can be adopted by switching to a fork rather than by extending the
     -- current chain. Both report the adopted tip in 'newtip', and the node votes
     -- on whatever it selected, so both must feed the linkage map. Listening only
@@ -182,6 +261,25 @@ chainEvents = do
     it "drops votes whose linkage is missing (truncated log prefix)" $
       parse ["{\"ns\":\"Consensus.LeiosKernel.VoteAcquired\",\"data\":{\"kind\":\"LeiosVoteAcquired\",\"vote\":{\"rbHash\":\"" <> rb64 <> "\",\"voterId\":1}}}"]
         `shouldBe` []
+
+  describe "the slot clock" $ do
+    -- The node logged a vote 0.4 ms before the tick of the slot it was cast in.
+    let clock = SlotClock (UTCTime (fromGregorian 2026 12 3) 0) 1
+        tickAt at s = "{\"at\":\"" <> at <> "\",\"ns\":\"Forge.Loop.StartLeadershipCheck\",\"data\":{\"kind\":\"TraceStartLeadershipCheck\",\"slot\":" <> BSL8.pack (show (s :: Int)) <> "}}"
+        votedAt at = "{\"at\":\"" <> at <> "\",\"ns\":\"Consensus.LeiosKernel.Voted\",\"data\":{\"ebHash\":\"e1\",\"ebSlot\":411631,\"kind\":\"LeiosVoted\",\"vote\":{\"rbHash\":\"" <> rb64 <> "\",\"voterId\":14}}}"
+        lns =
+          [ tickAt "2026-12-07T18:20:33.005395214Z" 411633
+          , votedAt "2026-12-07T18:20:34.003911679Z"
+          , tickAt "2026-12-07T18:20:34.004347721Z" 411634
+          ]
+    it "opens a slot from an event logged before its tick" $
+      parseNodeLogWith (Just clock) (BSL8.unlines lns)
+        `shouldBe` [CSlot 411633, CSlot 411634, CVoted "e1" 411631]
+    it "without a clock, keeps the log's order" $
+      parse lns `shouldBe` [CSlot 411633, CVoted "e1" 411631, CSlot 411634]
+    it "opens only the next slot, leaving a longer silence a gap" $
+      parseNodeLogWith (Just clock) (BSL8.unlines [lns !! 0, votedAt "2026-12-07T18:20:35.5Z"])
+        `shouldBe` [CSlot 411633, CVoted "e1" 411631]
 
   describe "irrelevant input" $ do
     it "drops other Leios kinds, banners, and junk" $

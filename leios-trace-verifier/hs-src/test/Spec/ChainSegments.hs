@@ -117,7 +117,7 @@ batchVerdict, streamVerdict :: [Integer] -> [ChainEvent] -> Text
 batchVerdict ws evs =
   fst (snd (verifyChainTraceFromSlot 3 2 stakes 1 4 7 ws True 100 evs 0))
 streamVerdict ws evs =
-  case [st | (_, (_, (st, _))) <- verifyChainStreamFromSlot 3 2 stakes 1 4 7 ws True 100 [] 0 evs, st /= "ok"] of
+  case [st | (_, (_, (st, _))) <- verifyChainStreamFromSlot 3 2 stakes 1 4 7 ws True 100 evs 0 evs, st /= "ok"] of
     [] -> "ok"
     (st : _) -> st
 

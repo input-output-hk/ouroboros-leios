@@ -173,7 +173,9 @@ module LinearLeiosVerifier where
           ; winning-slots = winning-slots-of
           }
 
-      open import Defaults params testParams rb-slots-of using
+      -- The simulator's trace does not separate EB bodies from headers, so an
+      -- EB counts as validated as soon as it is there.
+      open import Defaults params testParams rb-slots-of (λ _ _ → true) using
         (d-SpecStructure; FFDBuffers; isb; hpe;
          module PraosNode; mkPraosBlock; praosBlockHash; genesisHash;
          node⁻; module Check; praosHeader; initNodeState)

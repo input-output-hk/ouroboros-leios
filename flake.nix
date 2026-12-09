@@ -33,14 +33,14 @@
     # CHaP/hackage snapshots than iogx's. A dedicated haskell.nix instance
     # keeps the rest of this flake identical to main. Snapshots must be
     # at/after cabal.project.trace-verifier's index-states
-    # (hackage 2026-09-02T14:05:07Z / CHaP 2026-10-09T14:30:01Z, the
-    # cardano-node 11.2.0.164 release pins).
+    # (hackage 2026-09-29T11:48:37Z / CHaP 2026-12-01T19:19:30Z, the
+    # cardano-node 11.3.0.164 release pins).
     haskell-nix-tv = {
       url = "github:input-output-hk/haskell.nix/ef52c36b9835c77a255befe2a20075ba71e3bfab";
       inputs.hackage.url = "github:input-output-hk/hackage.nix/309393e86ccda97e642ff30dfb0c0aee16d0b94b";
     };
     CHaP-tv = {
-      url = "github:intersectmbo/cardano-haskell-packages/0f444414db3931fb70d8667f4791dec49e1e23bf";
+      url = "github:intersectmbo/cardano-haskell-packages/c3ef9918279e39257cd915750b476e2607eadd1e";
       flake = false;
     };
 

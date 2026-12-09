@@ -15,7 +15,7 @@
 --   is needed.
 module Main where
 
-import ChainEvents (ChainEvent (CUndetailed), parseNodeLog)
+import ChainEvents (ChainEvent (CUndetailed), SlotClock (..), parseNodeLogWith)
 import Control.Monad (when)
 import Data.ByteString.Lazy as BSL
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
@@ -34,6 +34,7 @@ import System.Exit (exitFailure)
 import System.IO (BufferMode (LineBuffering), hPutStrLn, hSetBuffering, stderr, stdout)
 
 import qualified Cardano.Api as Api
+import qualified Cardano.Ledger.State as Ledger (IndividualPoolStake (..), PoolDistr (..))
 import qualified Data.ByteString as BS (ByteString, readFile)
 import qualified Data.ByteString.Char8 as BSC (pack)
 import qualified Data.List as List (findIndex)
@@ -50,7 +51,13 @@ main = do
   let timings = Timings{tLhdr = 1, tLvote = 4, tLdiff = 7}
 
   hSetBuffering stdout LineBuffering
-  evs <- parseNodeLog <$> BSL.getContents
+  -- The genesis clock places each log line in its slot, so an event logged
+  -- just before its slot's leadership-check tick is not counted in the slot
+  -- before.
+  GenesisClock clock <-
+    orDie "decoding the Shelley genesis clock" . eitherDecodeStrictText
+      =<< BS.readFile (loGenesisFile leadershipOpts)
+  evs <- parseNodeLogWith (Just clock) <$> BSL.getContents
   -- A fresh node.log begins with a long sync/replay phase whose Leios events
   -- (vote/block acquisitions for the chain history) precede the node's first
   -- leadership-check slot; skip them rather than flooding output.
@@ -266,6 +273,16 @@ instance FromJSON GenesisEL where
     mb <- pp .: "maxBlockBodySize"
     pure (GenesisEL el mb)
 
+-- | The slot clock from the Shelley genesis: @systemStart@ and @slotLength@
+--   (seconds).
+newtype GenesisClock = GenesisClock SlotClock
+
+instance FromJSON GenesisClock where
+  parseJSON = withObject "ShelleyGenesis" $ \o -> do
+    start <- o .: "systemStart"
+    len <- o .: "slotLength"
+    pure (GenesisClock (SlotClock start (realToFrac (len :: Double))))
+
 -- | Which epoch's leadership schedule to query.
 data WhichEpoch = CurrentEpoch | NextEpoch
   deriving (Eq, Ord, Read, Show)
@@ -388,11 +405,20 @@ queryChainOnce LeadershipOpts{..} = do
             beo <- case Api.forEraMaybeEon (Api.toCardanoEra sbe) of
               Just b -> pure b
               Nothing -> error "Era does not support the pool distribution query"
+            -- The stake that decides this epoch's leaders and committee: the
+            -- distribution fixed when the epoch began, which the leadership
+            -- schedule reads too.  'queryStakeDistribution' is the live one,
+            -- which counts a delegation two epochs before it takes effect.
             serPoolDistr <-
-              expectQueryEra
-                "pool distribution"
-                (Api.queryPoolDistribution beo (Just (Set.singleton loStakePoolId)))
-            stakeDistr <- expectQueryEra "stake distribution" (Api.queryStakeDistribution sbe)
+              expectQueryEra "pool distribution" (Api.queryPoolDistribution beo Nothing)
+            stakeDistr <- case Api.decodePoolDistribution sbe serPoolDistr of
+              Left e -> error ("pool distribution: " <> show e)
+              Right (Api.PoolDistribution pd) ->
+                pure $
+                  Map.fromList
+                    [ (Api.StakePoolKeyHash kh, Ledger.individualPoolStake ips)
+                    | (kh, ips) <- Map.toList (Ledger.unPoolDistr pd)
+                    ]
             let schedule =
                   case loWhich of
                     CurrentEpoch ->
@@ -447,7 +473,7 @@ queryChainOnce LeadershipOpts{..} = do
           , mErr
           )
 
--- | Turn the on-chain stake distribution (pool-id → relative stake) into the
+-- | Turn the epoch's active stake distribution (pool-id → relative stake) into the
 --   verifier's view: parties are the pools in chain (Map) order, identified
 --   by index; the SUT is the pool given by --stake-pool-id, at its natural
 --   index. Relative stakes are scaled to naturals (per billion).

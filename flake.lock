@@ -20,17 +20,17 @@
     "CHaP-tv": {
       "flake": false,
       "locked": {
-        "lastModified": 1791557770,
-        "narHash": "sha256-sOy9L/Q5G2okYvZ4PlH/XEFQQFUOasifDfcMipqz3MY=",
+        "lastModified": 1796163188,
+        "narHash": "sha256-xpd7Hs+5XiTmbgU0E8+vcV6YGEijyZ/1HcI8AkkdfP8=",
         "owner": "intersectmbo",
         "repo": "cardano-haskell-packages",
-        "rev": "0f444414db3931fb70d8667f4791dec49e1e23bf",
+        "rev": "c3ef9918279e39257cd915750b476e2607eadd1e",
         "type": "github"
       },
       "original": {
         "owner": "intersectmbo",
         "repo": "cardano-haskell-packages",
-        "rev": "0f444414db3931fb70d8667f4791dec49e1e23bf",
+        "rev": "c3ef9918279e39257cd915750b476e2607eadd1e",
         "type": "github"
       }
     },
