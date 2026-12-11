@@ -11,7 +11,7 @@
 
 
 <script src="https://plausible.io/js/script.js" defer="defer" data-domain="leios.cardano-scaling.org"></script><link rel="stylesheet" href="/assets/css/styles.025376c2.css">
-<script src="/assets/js/runtime~main.597d2ad5.js" defer="defer"></script>
+<script src="/assets/js/runtime~main.a0b7df84.js" defer="defer"></script>
 <script src="/assets/js/main.86c9d13a.js" defer="defer"></script>
 </head>
 <body>
@@ -136,7 +136,7 @@ not hours of compilation.</p>
 <details class="details_lb9f alert alert--info details_b_Ee" data-collapsed="true"><summary>If it starts compiling <code>cardano-node</code> from source</summary><div><div class="collapsibleContent_i85q"><p>The flake-config trust didn&#x27;t apply — usually because your user isn&#x27;t
 in <code>trusted-users</code> on a multi-user install, so the daemon ignores the
 flake&#x27;s substituter settings and falls back to no cache. Add the cache
-to your global config and restart the daemon:</p><div class="language-shell codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-shell codeBlock_bY9V thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#393A34"><span class="token plain">echo &quot;extra-substituters = https://cache.iog.io&quot; | sudo tee -a /etc/nix/nix.conf</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">echo &quot;extra-trusted-public-keys = hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ=&quot; | sudo tee -a /etc/nix/nix.conf</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">sudo systemctl restart nix-daemon</span><br></div></code></pre></div></div><p>The <a href="https://github.com/input-output-hk/iogx/blob/main/doc/nix-setup-guide.md" target="_blank" rel="noopener noreferrer" class="">IOG Nix setup guide</a>
+to your global config and restart the daemon:</p><div class="language-shell codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-shell codeBlock_bY9V thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#393A34"><span class="token plain">echo &quot;extra-substituters = https://cache.iog.io&quot; | sudo tee -a /etc/nix/nix.conf</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">echo &quot;extra-trusted-public-keys = cache.iog.io:WRJe6Seo/cztEAe2f1vTQw26eX+7A37tnps9jdUsgJA=&quot; | sudo tee -a /etc/nix/nix.conf</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">sudo systemctl restart nix-daemon</span><br></div></code></pre></div></div><p>The <a href="https://github.com/input-output-hk/iogx/blob/main/doc/nix-setup-guide.md" target="_blank" rel="noopener noreferrer" class="">IOG Nix setup guide</a>
 covers the full configuration.</p></div></div></details>
 <p>The node binds to <code>0.0.0.0:3010</code> and keeps its database, socket, and
 log under <code>./tmp-testnet</code> in whatever directory you ran the command
