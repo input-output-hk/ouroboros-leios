@@ -177,7 +177,7 @@ to your global config and restart the daemon:
 
 ```shell
 echo "extra-substituters = https://cache.iog.io" | sudo tee -a /etc/nix/nix.conf
-echo "extra-trusted-public-keys = hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ=" | sudo tee -a /etc/nix/nix.conf
+echo "extra-trusted-public-keys = cache.iog.io:WRJe6Seo/cztEAe2f1vTQw26eX+7A37tnps9jdUsgJA=" | sudo tee -a /etc/nix/nix.conf
 sudo systemctl restart nix-daemon
 ```
 
