@@ -148,6 +148,21 @@ slotBattleLost linked =
     <> adopt "rb1b" 1 Nothing
     <> [CSlot s | s <- [2 .. 8]]
 
+-- | The slot battle as an 11.2.3 node logs it: the log ties only the loser to
+--   the EB, the winner announces nothing and no link is logged for it.  The
+--   rival's link rules out crediting the winner with the slot's EB.
+slotBattleLostWinnerUnlinked :: [ChainEvent]
+slotBattleLostWinnerUnlinked =
+  [ CSlot 0
+  , CSlot 1
+  , CAnnouncementAccepted "eb" 1
+  , CEBAcquired "eb" 1
+  ]
+    <> adopt "rb1a" 1 Nothing
+    <> [CRBAnnounces "rb1a" (Just "eb"), CEBValidated "eb" 1]
+    <> adopt "rb1b" 1 Nothing
+    <> [CSlot s | s <- [2 .. 8]]
+
 -- | An EB announced and adopted at slot 1 whose body arrives only in the given
 --   slot, if at all; the node never votes.  Until the body is there the node
 --   cannot have validated the EB, so it owes no vote for it.
@@ -419,6 +434,8 @@ chainVerifier = do
       fromLog (slotBattleLost True) `shouldBe` "ok"
     it "falls back to the slot when the log does not tie RB and EB" $
       fromLog (slotBattleLost False) `shouldNotBe` "ok"
+    it "owes no vote when only the slot battle's loser is tied to the EB" $
+      fromLog slotBattleLostWinnerUnlinked `shouldBe` "ok"
     it "refuses a repeat vote in the slot after the legal one" $
       fromLog votedTwice `shouldNotBe` "ok"
     it "refuses a repeat vote long after the legal one" $

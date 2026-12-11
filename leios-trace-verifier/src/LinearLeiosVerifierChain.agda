@@ -281,6 +281,10 @@ module LinearLeiosVerifierChain where
       -- before then, so reading that far ahead keeps the block's announcement
       -- right without moving the adoption; it holds a streamed verdict back by
       -- at most the window, 3 * Lhdr + Lvote slots.
+      -- Slots from an EB's slot to the close of its voting window.
+      voteHorizon : ℕ
+      voteHorizon = 3 * Lhdr + Lvote
+
       linkAhead : RBId → Maybe (Maybe EBId)
       linkAhead h = seek l
         where
@@ -455,12 +459,31 @@ module LinearLeiosVerifierChain where
       tipTreeHash : Accumulator → Hash
       tipTreeHash a = maybe (treeHash a) genesisHash (tipNow a)
 
+      -- Whether the log ties the EB (keyed) of slot sl to a ranking block other
+      -- than h before the voting window of sl closes: in a slot battle the
+      -- rival block announces it, so h does not.  The scan stops at the window,
+      -- as 'linkAhead' does: on a streamed log it would otherwise wait for the
+      -- end of the stream whenever no rival claims the EB.
+      claimedByOther : RBId → SlotNumber → EBId → Bool
+      claimedByOther h sl e = go l
+        where
+          go : EventLog → Bool
+          go []                               = false
+          go (CSlot s ∷ es)                   =
+            if sl + voteHorizon N.<ᵇ primWord64ToNat s then false else go es
+          go (CRBAnnounces h′ (just e′) ∷ es) = case h ≟ h′ of λ where
+            (yes _) → go es
+            (no _)  → ⌊ keyN e′ sl ≟ e ⌋ ∨ go es
+          go (_ ∷ es)                         = go es
+
       -- The EB a ranking block announces: the one the log ties to the block,
-      -- else that of its election slot, if any.
+      -- else that of its election slot, if any, unless the log ties that EB to
+      -- another block of the slot.
       announced : Accumulator → RBId → SlotNumber → Maybe EBId
       announced a h sl = case annByRb a ⁉ h of λ where
         (just m) → keyM m sl
-        nothing  → annBySlot a ⁉ sl
+        nothing  → annBySlot a ⁉ sl >>= λ e →
+          if claimedByOther h sl e then nothing else just e
 
       -- The ranking block with this hash and slot.  The log does not say what
       -- else it carries.
