@@ -21,6 +21,7 @@ WORKING_DIR="$(realpath -m "$WORKING_DIR")"
 : "${METRICS_PORT:=12798}"
 # X-ray observability (on by default, disable with XRAY=0)
 : "${XRAY:=1}"
+: "${LEIOS_VOTE_OBSERVER:=$XRAY}"
 : "${XRAY_SOURCE_DIR:=${SOURCE_DIR}/../demo/extras/x-ray}"
 set +a
 
@@ -54,6 +55,7 @@ mkdir -p "$WORKING_DIR"
 # Generate Alloy config so its scrape targets resolve to the node's
 # actual Prometheus endpoint.
 if [ "$XRAY" = "1" ]; then
+  export ALLOY_MODULES_DIR="${ALLOY_MODULES_DIR:-${SOURCE_DIR}/../demo/proto-devnet/config/alloy-modules}"
   export ALLOY_CONFIG="${WORKING_DIR}/config.alloy"
   envsubst <"${SOURCE_DIR}/config/alloy.template" >"${ALLOY_CONFIG}"
 fi

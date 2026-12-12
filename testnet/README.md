@@ -97,6 +97,7 @@ Override defaults by setting environment variables before running. See
 | `HOST_ADDR`   | `0.0.0.0`                     | Bind address                           |
 | `METRICS_PORT`| `12798`                       | Prometheus scrape target               |
 | `XRAY`        | `1`                           | Set `0` to skip the observability stack|
+| `LEIOS_VOTE_OBSERVER` | `$XRAY` in `run.sh`, `0` in `run-node.sh` | Set `0` or `1` to override received-vote tracing |
 | `LOG_FILE`    | `${WORKING_DIR}/node.log`     | Combined log (consumed by `run-node.sh`)|
 
 Example:
@@ -113,6 +114,24 @@ The X-ray stack is on by default. Grafana is reachable at
 ```shell
 XRAY=0 ./run.sh
 ```
+
+The shared Leios dashboards use `instance="localhost"` for this relay. Body
+and closure age are available at Info. With X-ray enabled, the launcher sets
+only `Consensus.LeiosPeer.VoteAcquired` to Debug in a workdir copy of the
+node config. Each received vote adds a log line for the receipt and tally
+panels. Producer and transaction-generator panels need their respective
+processes. To keep X-ray running with the pinned Info settings, use
+
+```shell
+LEIOS_VOTE_OBSERVER=0 ./run.sh
+```
+
+New votes use `service="cardano-node/leios-voting"`. For saved queries,
+read `vote.rbHash` and `vote.voterId` from the received log body. The new
+received counter is `leios_logmetrics_leios_votes_acquired_total`, and native
+node metrics use `job="integrations/cardano-node"`. Structured traces are
+stored under their node service. Plain launcher and crash output uses
+`service="process-compose"`.
 
 ## Trace events to watch
 
@@ -152,6 +171,11 @@ The topology points at a single bootstrap relay
 there via ledger peers once it's synced enough to know about them
 (`useLedgerAfterSlot` in `topology.json`).
 
+The December 2026 Musashi respin starts in Conway on December 3 and
+transitions to Dijkstra on-chain. A config that forces Dijkstra at epoch 0
+rejects the first Conway header at slot 41. Use a fresh `WORKING_DIR`
+when switching from the earlier genesis snapshot.
+
 To re-pin when the testnet rolls (or to try a staging URL):
 
 ```shell
@@ -159,8 +183,9 @@ To re-pin when the testnet rolls (or to try a staging URL):
 ./pin-config.sh https://other/env  # override base URL
 ```
 
-The script overwrites the local `config/` snapshot with the files at
-that base. Re-commit if you want others to pick up the change.
+The script refreshes the chain and peer files together. It removes the
+Playground trace forwarder and sets the two Leios trace namespaces to Info
+for the standalone launcher. Re-commit the snapshot to share the change.
 
 ## Notes
 

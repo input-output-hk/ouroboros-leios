@@ -342,7 +342,7 @@
             "uid": "mimir"
           },
           "editorMode": "code",
-          "expr": "sum(rate(leios_logmetrics_txgen_bytes_total{environment=\"leios\", service=\"tx-firehose\"}[${window}s])) / 1000",
+          "expr": "sum(rate(leios_logmetrics_txgen_bytes_total{environment=\"leios\", service=\"tx-firehose\"}[$__rate_interval])) / 1000",
           "legendFormat": "submitted (firehose, measured)",
           "range": true,
           "refId": "A"
@@ -353,7 +353,7 @@
             "uid": "mimir"
           },
           "editorMode": "code",
-          "expr": "sum(rate(leios_logmetrics_txgen_submitted_total{environment=\"leios\", service=\"tx-centrifuge\"}[${window}s])) * 204 / 1000",
+          "expr": "sum(rate(leios_logmetrics_txgen_submitted_total{environment=\"leios\", service=\"tx-centrifuge\"}[$__rate_interval])) * 204 / 1000",
           "legendFormat": "submitted (centrifuge, est. 204 B/tx)",
           "range": true,
           "refId": "B"
@@ -364,7 +364,7 @@
             "uid": "mimir"
           },
           "editorMode": "code",
-          "expr": "rate(cardano_node_metrics_txSubmission_txsAccepted_int{job=\"integrations/cardano-node\", environment=\"leios\", instance=~\"$instance\"}[${window}s]) * scalar(sum(rate(leios_logmetrics_txgen_bytes_total{environment=\"leios\", service=\"tx-firehose\"}[${window}s])) / sum(rate(leios_logmetrics_txgen_submitted_total{environment=\"leios\", service=\"tx-firehose\"}[${window}s]))) / 1000",
+          "expr": "rate(cardano_node_metrics_txSubmission_txsAccepted_int{job=\"integrations/cardano-node\", environment=\"leios\", instance=~\"$instance\"}[$__rate_interval]) * scalar(sum(rate(leios_logmetrics_txgen_bytes_total{environment=\"leios\", service=\"tx-firehose\"}[$__rate_interval])) / sum(rate(leios_logmetrics_txgen_submitted_total{environment=\"leios\", service=\"tx-firehose\"}[$__rate_interval]))) / 1000",
           "legendFormat": "{{instance}} N2N ingest",
           "range": true,
           "refId": "C"
@@ -372,7 +372,7 @@
       ],
       "title": "Submission vs. ingest",
       "type": "timeseries",
-      "description": "What is being offered against what each node can actually take from its peers. A node keeping up sits on the submitted line; one that cannot sits below it, and the gap is the diffusion shortfall. The node the generators target reads zero here \u2014 it ingests over node-to-client, which does not go through tx-submission at all; watch its mempool one panel to the left. Ingest is a transaction count scaled by the mean on-wire size measured from the firehose, so it needs a firehose running to render."
+      "description": "What is being offered against what each node can actually take from its peers. A node keeping up sits on the submitted line; one that cannot sits below it, and the gap is the diffusion shortfall. The node the generators target reads zero here — it ingests over node-to-client, which does not go through tx-submission at all; watch its mempool one panel to the left. Ingest is a transaction count scaled by the mean on-wire size measured from the firehose, so it needs a firehose running to render."
     },
     {
       "datasource": {
@@ -946,7 +946,7 @@
             "uid": "mimir"
           },
           "editorMode": "builder",
-          "expr": "rate(cardano_node_metrics_cumulativeTxBytes_int{job=\"integrations/cardano-node\", environment=\"leios\", instance=~\"$instance\"}[${window}s]) / 1000",
+          "expr": "rate(cardano_node_metrics_cumulativeTxBytes_int{job=\"integrations/cardano-node\", environment=\"leios\", instance=~\"$instance\"}[$__rate_interval]) / 1000",
           "legendFormat": "{{instance}}",
           "range": true,
           "refId": "A"
@@ -954,167 +954,6 @@
       ],
       "title": "Confirmed tx throughput",
       "type": "timeseries"
-    },
-    {
-      "id": 5,
-      "type": "histogram",
-      "title": "Announcement age upon arrival",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 24
-      },
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "stacking": {
-              "mode": "normal",
-              "group": "A"
-            },
-            "lineWidth": 1,
-            "fillOpacity": 80,
-            "gradientMode": "none",
-            "hideFrom": {
-              "tooltip": false,
-              "viz": false,
-              "legend": false
-            }
-          },
-          "color": {
-            "mode": "palette-classic-by-name"
-          },
-          "unit": "s",
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "age Node1"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#5794F2"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "age Node2"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#FF9830"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "age Node3"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#73BF69"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "transformations": [
-        {
-          "id": "extractFields",
-          "options": {
-            "delimiter": ",",
-            "format": "json",
-            "jsonPaths": [
-              {
-                "path": "age"
-              },
-              {
-                "path": "instance"
-              }
-            ],
-            "source": "labels"
-          }
-        },
-        {
-          "id": "convertFieldType",
-          "options": {
-            "conversions": [
-              {
-                "destinationType": "number",
-                "targetField": "age"
-              }
-            ],
-            "fields": {}
-          }
-        },
-        {
-          "id": "partitionByValues",
-          "options": {
-            "fields": [
-              "instance"
-            ],
-            "keepFields": false
-          }
-        }
-      ],
-      "pluginVersion": "12.3.1",
-      "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "direction": "backward",
-          "editorMode": "code",
-          "expr": "{kind=\"LeiosAnnouncementAccepted\"} | json age=\"announcementAgeSeconds\" | age != \"\"",
-          "legendFormat": "{{instance}}",
-          "queryType": "range",
-          "refId": "A"
-        }
-      ],
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single",
-          "sort": "none",
-          "hideZeros": false
-        },
-        "legend": {
-          "showLegend": true,
-          "displayMode": "list",
-          "placement": "bottom",
-          "calcs": []
-        }
-      }
     },
     {
       "datasource": {
@@ -1283,9 +1122,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 24
+        "y": 32
       },
-      "id": 7,
+      "id": 9,
       "options": {
         "legend": {
           "calcs": [
@@ -1310,7 +1149,7 @@
             "uid": "mimir"
           },
           "editorMode": "code",
-          "expr": "sum by (instance) (rate(leios_logmetrics_diffusion_eb_validation_reapplied_total{instance=~\"$instance\"}[${window}s])) / (sum by (instance) (rate(leios_logmetrics_diffusion_eb_validation_reapplied_total{instance=~\"$instance\"}[${window}s]) + rate(leios_logmetrics_diffusion_eb_validation_applied_total{instance=~\"$instance\"}[${window}s])) > 0)",
+          "expr": "sum by (instance) (rate(leios_logmetrics_diffusion_eb_validation_reapplied_total{instance=~\"$instance\"}[$__rate_interval])) / (sum by (instance) (rate(leios_logmetrics_diffusion_eb_validation_reapplied_total{instance=~\"$instance\"}[$__rate_interval]) + rate(leios_logmetrics_diffusion_eb_validation_applied_total{instance=~\"$instance\"}[$__rate_interval])) > 0)",
           "legendFormat": "{{instance}}",
           "range": true,
           "refId": "A"
@@ -1324,7 +1163,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Each producer's adaptive endorsements controller (LeiosAdaptiveEb), averaged over the Rate / avg window. Only certifiable announcements count.\n\nVoted is the stake that voted on an announcement, against the quorum threshold (red line). The controller's input on the right axis is the share of them that missed it. Each miss cuts the capacity scale by Decrease (0.8), each quorum made adds Increase (0.01) back, down to MinScale.",
+      "description": "Capacity scale per producer and the share of its certifiable announcements that missed quorum, averaged over the selected window.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1334,7 +1173,7 @@
             "axisBorderShow": false,
             "axisCenteredZero": false,
             "axisColorMode": "text",
-            "axisLabel": "Stake / capacity",
+            "axisLabel": "Capacity scale",
             "axisPlacement": "auto",
             "barAlignment": 0,
             "barWidthFactor": 0.6,
@@ -1361,25 +1200,12 @@
               "mode": "none"
             },
             "thresholdsStyle": {
-              "mode": "dashed"
+              "mode": "off"
             }
           },
           "mappings": [],
           "min": 0,
-          "unit": "percentunit",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "transparent",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 0.75
-              }
-            ]
-          }
+          "unit": "percentunit"
         },
         "overrides": [
           {
@@ -1450,7 +1276,7 @@
         "x": 0,
         "y": 32
       },
-      "id": 9,
+      "id": 10,
       "options": {
         "legend": {
           "calcs": [
@@ -1468,17 +1294,6 @@
         }
       },
       "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "editorMode": "code",
-          "expr": "avg_over_time({service=\"cardano-node\", kind=\"LeiosAdaptiveEb\", instance=~\"$instance\"} | json v=\"participation\", c=\"certifiable\" | c=\"true\" | unwrap v [${window}s]) by (instance)",
-          "legendFormat": "{{instance}} voted",
-          "queryType": "range",
-          "refId": "A"
-        },
         {
           "datasource": {
             "type": "loki",

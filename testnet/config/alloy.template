@@ -8,8 +8,10 @@ prometheus.scrape "cardano_node_exporter" {
 	targets = [
 		{
 			"__address__" = "127.0.0.1:${METRICS_PORT}",
-			"job"         = "cardano_node_metrics",
+			"job"         = "integrations/cardano-node",
 			"instance"    = "localhost",
+			"environment" = "leios",
+			"group"       = "testnet",
 			"alias"       = "node",
 			"process"     = "Node",
 		},
@@ -30,15 +32,15 @@ loki.write "loki" {
 	}
 }
 
-local.file_match "local_files" {
-	path_targets = [{"__path__" = "${WORKING_DIR}/**/*.log"}]
-	sync_period  = "5s"
-}
-
+// run-node.sh also tees the unwrapped traces to node.log. Read only the
+// process-compose capture so each event reaches the shared modules once.
 loki.source.file "process_compose_log_scrape" {
-	targets       = local.file_match.local_files.targets
-	forward_to    = [loki.process.extract_process_compose_logs.receiver]
-	tail_from_end = false
+	targets = [{
+		__path__ = "${WORKING_DIR}/process-compose-node.log",
+		instance = "localhost",
+		service  = "cardano-node",
+	}]
+	forward_to = [loki.process.extract_process_compose_logs.receiver]
 }
 
 loki.process "extract_process_compose_logs" {
@@ -60,147 +62,56 @@ loki.process "extract_process_compose_logs" {
 		}
 	}
 
-	stage.static_labels {
-		values = {
-			service = "process-compose",
-			type    = "process-compose",
-		}
-	}
-
 	stage.output {
 		source = "message"
 	}
 
-	forward_to = [
-		loki.write.loki.receiver,
-		loki.process.extract_cardano_node_logs.receiver,
-	]
+	forward_to = [mod.cardano_node_process.node.receiver, loki.process.relay_output.receiver]
 }
 
-loki.process "extract_cardano_node_logs" {
+// Keep launcher, RTS and crash messages alongside the enriched traces.
+loki.process "relay_output" {
 	stage.json {
-		expressions = {
-			at     = "at",
-			sev    = "sev",
-			host   = "host",
-			thread = "thread",
-			ns     = "ns",
-			data   = "data",
-		}
-		drop_malformed = true
+		expressions = {kind = "data.kind"}
 	}
-
-	stage.timestamp {
-		source = "at"
-		format = "RFC3339"
+	stage.drop {
+		source     = "kind"
+		expression = ".+"
 	}
-
-	stage.labels {
-		values = {
-			level = "sev",
-			host  = "host",
-			sev   = "sev",
-			ns    = "ns",
-		}
-	}
-
 	stage.static_labels {
-		values = {
-			service = "cardano-node",
-			type    = "cardano-node",
-		}
+		values = {service = "process-compose", type = "process-compose"}
 	}
-
-	stage.output {
-		source = "data"
-	}
-
-	forward_to = [
-    loki.write.loki.receiver,
-		loki.process.extract_leios_vote_logs.receiver,
-  ]
+	forward_to = [loki.write.loki.receiver]
 }
 
-loki.process "extract_leios_vote_logs" {
-	stage.json {
-		expressions = {
-			kind = "kind",
-		}
-	}
+import.file "mod" {
+	filename = "${ALLOY_MODULES_DIR}"
+}
 
-	stage.labels {
-		values = {
-			kind = "kind",
-		}
-	}
+mod.cardano_node_process "node" {
+	forward_to = [mod.leios_voting_process.vote.receiver]
+}
 
-	stage.match {
-		selector = `{kind=~"LeiosVoted|LeiosVoteAcquired"}`
+mod.leios_voting_process "vote" {
+	forward_to = [mod.leios_diffusion_process.diffusion.receiver]
+}
 
-		stage.json {
-			expressions = {
-				rbHash  = "vote.rbHash",
-				voterId = "vote.voterId",
-			}
-			drop_malformed = true
-		}
+mod.leios_diffusion_process "diffusion" {
+	forward_to = [mod.call_trace_process.call.receiver]
+}
 
-		stage.static_labels {
-			values = {
-				service = "leios-voting",
-				type    = "leios-voting",
-			}
-		}
-
-		stage.labels {
-			values = {
-				rbHash  = "rbHash",
-				voterId = "voterId",
-			}
-		}
-
-		stage.match {
-			selector = `{kind="LeiosVoted"}`
-
-			stage.json {
-				expressions = {
-					weight = "weight",
-				}
-			}
-
-			stage.metrics {
-				metric.counter {
-					name              = "voted_weight_total"
-					description       = "The total accumulated voting weight"
-					prefix            = "leios_"
-					action            = "add"
-					source            = "weight"
-					max_idle_duration = "24h"
-				}
-			}
-		}
-
-		stage.match {
-			selector = `{kind="LeiosVoteAcquired"}`
-
-			stage.metrics {
-				metric.counter {
-					name              = "votes_acquired_total"
-					description       = "The total votes acquired"
-					prefix            = "leios_"
-					action            = "inc"
-					match_all         = true
-					max_idle_duration = "24h"
-				}
-			}
-		}
-	}
-
+mod.call_trace_process "call" {
 	forward_to = [loki.write.loki.receiver]
 }
 
 prometheus.scrape "alloy_pipeline_metrics" {
-	targets         = [{"__address__" = "localhost:12345"}]
+	targets = [{
+		"__address__" = "localhost:12345",
+		"instance"    = "localhost",
+		"environment" = "leios",
+		"group"       = "testnet",
+	}]
+	honor_labels    = true
 	forward_to      = [prometheus.remote_write.prometheus.receiver]
 	scrape_timeout  = "1s"
 	scrape_interval = "1s"
