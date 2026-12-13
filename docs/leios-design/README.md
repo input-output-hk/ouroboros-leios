@@ -608,7 +608,7 @@ The existing block production thread must be updated to generate an EB at the sa
 
 - **REQ-IssueLeiosBlocks** The node must issue an EB alongside each RB it issues, unless that EB would be empty.
 
-For the block production thread to determine which transactions from a mempool snapshot can go into an RB, which overflow into an EB and how many can fit into the EB, a new capacity measure analogous to the existing `blockCapacityTxMeasure` will be needed for EBs (**NEW-LeiosEbCapacityMeasure**). The EB capacity measure must incorporate the new EB-specific block limit [protocol parameters](#new-protocol-parameters) from the ledger state, much like the existing Praos block capacity is also determined by protocol parameters. The EB itself is built with the ledger's EB builder, which checks those limits exactly, so the measure only bounds the transactions tried.
+For the block production thread to determine which transactions from a mempool snapshot can go into an RB, which overflow into an EB and how many can fit into the EB, a new capacity measure analogous to the existing `blockCapacityTxMeasure` will be needed for EBs (**NEW-LeiosEbCapacityMeasure**). The EB capacity measure must incorporate the new EB-specific block limit [protocol parameters](#new-protocol-parameters) from the ledger state, much like the existing Praos block capacity is also determined by protocol parameters. Until the ledger offers an EB builder that checks those limits as the `EB` rule will, this measure is what bounds the EB.
 
 Furthermore, the existing `forgeBlock` method and/or the `BlockForging` interface must be extended (**UPD-LeiosForgeBlock**) to optionally produce an EB for a given block type (`blk`). The transactions to include are prepared ahead of time, as described next.
 
@@ -628,49 +628,47 @@ The design therefore separates two concerns:
 Preparing is deliberately a simple part of block production, separate from the Mempool. The forging thread runs it between the slots it forges in. It only reads Mempool snapshots and needs no locks, threads or coordination with `Sync`:
 
 ```haskell
--- Whether the node leads the slot, with the proof if it does. The protocol
--- checks this on the chain-dependent state ticked to the slot.
-checkIsLeader :: SlotNo -> Maybe IsLeader
+-- The first slot in the range that the node leads, with the proof. The
+-- protocol checks each on the chain-dependent state ticked to the slot.
+firstLeadingSlot :: SlotNo -> SlotNo -> m (Maybe (SlotNo, IsLeader))
 
--- Prepare a block for the slot on the tip until the slot begins,
--- starting over whenever the tip changes.
+-- Prepare a block for the slot on the tip, until the slot begins.
 prepareBlock :: SlotNo -> m (Maybe PreparedBlock)
 
 -- Forge in the slot the node leads, by the proof, with the block prepared for
 -- it, if any.
-forgeBlock :: SlotNo -> IsLeader -> Maybe PreparedBlock -> m ()
+forge :: SlotNo -> IsLeader -> Maybe PreparedBlock -> m ()
 ```
 
-A `PreparedBlock` holds everything forging in its slot takes from preparation: the tip it extends, the certificate it carries, if any, its ledger state ticked to the slot, its transactions and those of the EB it announces, and the ledger state after them.
+A `PreparedBlock` holds everything forging in its slot takes from preparation: the tip it extends, its ledger state ticked to the slot, the certificate it carries, if any, and its transactions and those of the EB it announces.
 
 1. **Wake up.** The forging thread is woken whenever the slot changes, for the slot it is then in; slots that pass while it is busy are skipped, as today.
-2. **Look ahead.** Woken in slot `s`, it looks for the first slot `l` from `s` to `s+t` that the node leads (`checkIsLeader`), with `t` the configured *lead time*, and keeps the proof. If there is none, it waits to be woken again. If `l` is `s`, it forges in `s` at once, unprepared (`forgeBlock s proof Nothing`). Nothing is kept between wake-ups: a later one checks the slots still ahead again, a few VRF evaluations at most.
-3. **Prepare.** For a leading slot `l`, it prepares a block on the tip (`prepareBlock l`), deciding first what the block will be (see [the certifying case](#the-certifying-case)). A `CertRB` carries no transactions, and its ledger state is the announcing tip plus the closure of the certified EB. A `TxRB` is filled from a mempool snapshot, iteratively reapplying transactions on the tip at `l`, in chunks until the RB is full. A transaction that does not apply at `l`, expired or conflicting, is left out of the block but stays in the Mempool: preparing filters, it never evicts.
-4. **Build the EB.** Once the RB is full, it builds the EB from the transactions after those of the RB, with the EB builder of the ledger, on the ledger state after the RB. The builder applies each transaction as the `EB` rule will, skipping the checks its validation in the Mempool already made, and stops at the first that would exceed a limit of the EB. So the ledger checks the limits of the EB, and the EB capacity measure only bounds which transactions are tried. The inputs of all of them are read in one batch, as the builder cannot take in more UTxO once started.
-5. **Restart.** If the tip changes before `l` begins, `prepareBlock` starts over on the new tip, deciding again, in whatever time is left.
-6. **Forge.** Preparation must stop at the onset of `l`; if it stops earlier, the thread waits for the onset. Then it forges in `l` at once (`forgeBlock l proof prepared`). If the block was prepared on the tip it extends, block production takes it as it stands, with the proof from the look-ahead. Nothing is re-applied, and the leader check is not evaluated again. Then the thread waits for `l` to pass, so that it is not woken for `l` again.
+2. **Look ahead.** Woken in slot `s`, it checks the slots from `s` to `s+t` that it has not checked yet, in turn, for whether the node leads them (`firstLeadingSlot`), with `t` the configured *lead time*, up to the first slot `l` it leads, and keeps the proof. Checking a slot updates the forge state, which evolves the KES key, as forging in every slot requires. If there is none, it waits to be woken again. If `l` is `s`, it forges in `s` at once, unprepared (`forge s proof Nothing`).
+3. **Prepare.** For a leading slot `l`, it prepares a block on the tip (`prepareBlock l`), deciding first what the block will be (see [the certifying case](#the-certifying-case)). A `CertRB` carries no transactions, and its ledger state is the announcing tip plus the closure of the certified EB. A `TxRB` takes the transactions of a Mempool snapshot that re-apply on the tip at `l`, until the RB is full. A transaction that does not apply at `l`, expired or conflicting, is left out of the block but stays in the Mempool: preparing filters, it never evicts.
+4. **Fill the EB.** The EB takes the transactions of the same snapshot that re-apply after those of the RB, or on the closure for a `CertRB`, until the EB capacity measure is full. Transactions the closure holds or conflicts with no longer apply on it, so a `CertRB` announces only the rest.
+5. **Forge.** Preparation stops at the onset of `l`; if it stops earlier, the thread waits for the onset. Then it forges in `l` (`forge l proof prepared`), with the proof from the look-ahead, so the leader check is not evaluated again. If the block was prepared on the tip it extends, block production takes it as it stands and nothing is re-applied; if the tip changed meanwhile, it forges unprepared. Then the thread looks ahead again from `l+1`.
 
-Preparing never makes the node miss a slot it leads. The look-ahead takes the first slot `l` the node leads, so the node leads none of the slots that preparation for `l` occupies. Preparation ends at the onset of `l`, and the next wake-up after forging in `l` looks ahead again from the slot after it. A slot led right after a forged one is forged unprepared. In a cluster of nearby leads, each block extends the one before it, so only the announcement of the last can be certified: the rare cluster costs EBs, never blocks.
+Preparing never makes the node miss a slot it leads. The look-ahead checks every slot once, in turn, and takes the first slot `l` the node leads, so the node leads none of the slots that preparation for `l` occupies. Preparation ends at the onset of `l`, and after forging in `l` the look-ahead continues from the slot after it, so a slot led right after a forged one is prepared in what remains of the slot forged in. In a cluster of nearby leads, each block extends the one before it, so only the announcement of the last can be certified: the rare cluster costs EBs, never blocks.
 
 > [!WARNING]
 >
-> TODO: Transactions arriving after the EB is built miss it, since the EB builder cannot add to its UTxO once started. Building in batches as transactions arrive needs the builder to take in more UTxO.
+> TODO: Taking a Mempool snapshot bounded by the capacity measures is a stop-gap until the ledger offers an EB builder (and an RB builder). Preparing takes the transactions in the Mempool when it takes the snapshot, so those arriving later miss the block.
 
-The remaining exposure is a block arriving between `l-t` and `l`, leaving the restarted preparation too little time; the forge then uses the part that is ready. Causing this deliberately requires leading a preceding slot and withholding that block, at the expense of its own propagation, and knowing when to release it. As leadership is private, an adversary cannot know `l`, so this is no worse than a late block today.
+Preparing works on the tip it starts on. A block arriving between `l-t` and `l`, from the leader of a slot just before `l` or late, changes the tip, and the node forges unprepared: its block certifies and announces nothing. With a lead time of one slot this happens about as often as another node leads the slot before `l`. Following the tip, preparing again on the new one in the time left, would recover the EB at the cost of complexity. Causing this deliberately requires leading a preceding slot and withholding that block, at the expense of its own propagation, and knowing when to release it. As leadership is private, an adversary cannot know `l`.
 
 The leader check for a slot depends only on the nonce and the stake distribution of its epoch. The nonce is fixed a stability window before the epoch begins and the stake distribution an epoch before, both long before the lead time. So the look-ahead checks slots across an epoch boundary like any other, and the proof it finds holds on any tip the block may extend.
 
-Without a prepared block, because the node just started or it leads the slot it is woken in, such as the one right after a slot it forged, it forges **unprepared**: what is released on mainnet today, a `TxRB` with transactions of the Mempool up to the capacity of an RB, announcing no EB.
+Without a block prepared on the tip it extends, because the node just started, it leads the slot it is woken in, or the tip changed, it forges **unprepared**: what is released on mainnet today, a `TxRB` with the transactions of the Mempool that re-apply within a tenth of a second, up to the capacity of an RB, certifying nothing and announcing no EB.
 
 Preparing must leave the leader slot unobservable from outside, since knowing it in advance lets an adversary target the producer. If preparing evicted transactions, for instance, those the node offers to its peers would leak the slot.
 
 ##### Lead time
 
-The lead time is a static configuration value proportional to the capacity a block fills: preparation stops once the block and its EB are full, so its work scales with that capacity, plus the transactions it leaves out, not with the depth of the Mempool. A `TxRB` fills an RB and the EB it announces, a `CertRB` only the announced EB, after applying the certified closure. It counts slots, since the forging thread wakes once per slot. Applying a transaction in the builder or re-applying it takes in the order of 100 µs, so an EB of 8,000 transactions takes most of a second to build, and preparing for a slot found only one slot ahead may run out of time.
+The lead time is a static configuration value of none or one slot. It counts slots, since the forging thread wakes once per slot. Preparation stops once the block and its EB are full, so its work scales with that capacity, plus the transactions it leaves out, not with the depth of the Mempool. A `TxRB` fills an RB and the EB it announces, a `CertRB` only the announced EB, after applying the certified closure. Re-applying a transaction takes in the order of 100 µs, so an EB of 8,000 transactions takes most of a one-second slot: one slot suffices up to medium EB sizes, and a longer lead time can come when larger ones need it. With none, the node forges every block unprepared, so its blocks certify and announce nothing.
 
-Preparation unfinished at `l` is not abandoned: re-application and the builder are ordered folds, so what has been added so far is a valid block and EB. The forge takes that partial preparation, so a lead time too short costs a smaller block, never a late one.
+Preparation unfinished at `l` is not abandoned: re-application is an ordered fold, so what has been added so far is a valid block and EB. The Mempool re-applies a step at a time and checks the time in between, so preparation stops at the onset of `l` with what it has, and a lead time too short costs a smaller block, not a late one. Only ticking the ledger state to `l` is not cut short: at an epoch boundary it may push preparation past the onset of `l`, and the block is forged late.
 
-A static value is deliberately preferred over measured costs at this stage. Later refinements fit the same shape: skipping preparation when the base and slot of the Mempool already match `l`, or starting from transactions prepared earlier on the same base, such as those a forge did not use, which are already prepared on the block just forged.
+A static value is deliberately preferred over measured costs at this stage. Later refinements fit the same shape: following the tip, which a longer lead time needs; skipping preparation when the base and slot of the Mempool already match `l`, or starting from transactions prepared earlier on the same base, such as those a forge did not use, which are already prepared on the block just forged.
 
 ##### The certifying case
 
@@ -679,13 +677,13 @@ Under Leios a block producer forges on one of two bases, depending on whether it
 - if it does not certify, the block extends the tip, carries transactions, and announces an EB of further ones;
 - if it certifies, the ledger state of the block includes the closure of that EB, and the _announced_ transactions must apply on top of the closure.
 
-Which one is decided when preparation on a tip starts, from `l-t` on: the block certifies if the node holds a certificate for the EB its tip announced, and the block is prepared on that base only. Deciding this early works because votes arrive well before a block may certify: an EB is certifiable only by a block at least $3L_\text{hdr} + L_\text{vote} + L_\text{diff}$ after its announcement, and $L_\text{diff}$ must cover the diffusion of EB data, which takes far longer than votes. On the public Leios testnet ($L_\text{hdr} = 1$ s, $L_\text{vote} = 4$ s, $L_\text{diff} = 7$ s, 24 hours of traces), nodes reached quorum a median 4.7 s after the slot of the announcing RB and 99.9% within 9.7 s, while no block can certify before 14 s, and a lead time of three one-second slots starts preparing at 11 s. So no certificates are lost, as long as $L_\text{diff}$ is set to cover data diffusion rather than tuned toward vote latency.
+Which one is decided when preparation starts, the lead time before `l`: the block certifies if the EB its tip announced is certifiable in `l`, by the same rule as header validation, and the node holds a certificate for it. The block is prepared on that base only. Deciding this early works because votes arrive well before a block may certify: an EB is certifiable only by a block at least $3L_\text{hdr} + L_\text{vote} + L_\text{diff}$ after its announcement, and $L_\text{diff}$ must cover the diffusion of EB data, which takes far longer than votes. On the public Leios testnet ($L_\text{hdr} = 1$ s, $L_\text{vote} = 4$ s, $L_\text{diff} = 7$ s, 24 hours of traces), nodes reached quorum a median 4.7 s after the slot of the announcing RB and 99.9% within 9.7 s, while no block can certify before 14 s, and a lead time of one one-second slot starts preparing at 13 s. So no certificates are lost, as long as $L_\text{diff}$ is set to cover data diffusion rather than tuned toward vote latency.
 
 > [!WARNING]
 >
-> TBD: A certificate that becomes available while a `TxRB` is being prepared is taken up only when the tip changes. Switching to preparing a `CertRB`, and the EB it announces, at that point is left open.
+> TBD: A certificate that becomes available while a `TxRB` is being prepared is not taken up. Switching to preparing a `CertRB`, and the EB it announces, at that point is left open.
 
-The closure is applied within the lead time; if the node does not hold it, or applying it does not finish by `l`, the `CertRB` announces no EB. Transactions the closure contains or conflicts with fail to re-apply on the certified closure and drop out. So a `CertRB` announces a full EB alongside its certificate at no cost on the critical path.
+If the node does not hold the closure, or it does not apply, the block certifies nothing and is prepared as a `TxRB`. Applying the closure is one step, which the onset of `l` cuts short: the block then certifies, with no transactions and no EB. Otherwise transactions the closure contains or conflicts with fail to re-apply on it and drop out, and the `CertRB` announces an EB of the rest. So a `CertRB` announces a full EB alongside its certificate at no cost on the critical path.
 
 Relays prepare nothing: they follow the chain through the `Sync` of the Mempool. Keeping a certifying view of the Mempool, so that adopting a `CertRB` needs no re-application, would optimise relaying, not forging, and is independent of this design.
 
