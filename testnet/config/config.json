@@ -93,20 +93,29 @@
     "ChainSync.Client": {
       "severity": "Warning"
     },
-    "Consensus.LeiosKernel": {
-      "severity": "Debug"
-    },
-    "Consensus.LeiosPeer": {
-      "severity": "Debug"
-    },
     "Forge.Loop": {
       "severity": "Info"
     },
     "Forge.StateInfo": {
       "severity": "Info"
     },
+    "Leios": {
+      "severity": "Info"
+    },
+    "Leios.VoteState.VoteAdded": {
+      "severity": "Debug"
+    },
+    "LeiosDB": {
+      "severity": "Debug"
+    },
+    "LeiosFetch.Client": {
+      "severity": "Debug"
+    },
     "LeiosFetch.Remote": {
       "severity": "Notice"
+    },
+    "LeiosFetch.Server": {
+      "severity": "Debug"
     },
     "LeiosNotify.Remote": {
       "severity": "Notice"

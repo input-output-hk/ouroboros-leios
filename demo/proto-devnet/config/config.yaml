@@ -225,9 +225,23 @@ TraceOptions:
   LeiosFetch.Remote:
     severity: Debug
     maxFrequency: 0
-  Consensus.LeiosKernel:
+  Leios:
     severity: Debug
     maxFrequency: 0
-  Consensus.LeiosPeer:
+  # One line per transaction of every validated EB.
+  Leios.Voting.EbTxValidated:
+    severity: Silence
+  LeiosDB:
     severity: Debug
     maxFrequency: 0
+  LeiosFetch.Client:
+    severity: Debug
+    maxFrequency: 0
+  LeiosFetch.Detail:
+    severity: Debug
+    maxFrequency: 0
+  LeiosFetch.Server:
+    severity: Debug
+    maxFrequency: 0
+  Net.Egress.Standing:
+    severity: Info

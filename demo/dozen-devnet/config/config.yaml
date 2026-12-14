@@ -140,16 +140,10 @@ TraceOptions:
     severity: Debug
   LedgerMetrics:
     severity: Info
-  LeiosMetrics:
-    severity: Info
   Mempool:
     severity: Debug
   Mempool.AttemptAdd:
     severity: Silence
-  Mempool.LedgerFound:
-    severity: Debug
-  Mempool.LedgerNotFound:
-    severity: Debug
   Mempool.SyncNotNeeded:
     severity: Debug
   Mempool.Synced:
@@ -166,12 +160,6 @@ TraceOptions:
     severity: Silence
   Net.DNSResolver:
     severity: Notice
-  Net.ErrorPolicy:
-    severity: Info
-  Net.ErrorPolicy.Local:
-    severity: Debug
-  Net.ErrorPolicy.Remote:
-    severity: Debug
   Net.Handshake.Local:
     severity: Silence
   Net.Handshake.Remote:
@@ -203,8 +191,6 @@ TraceOptions:
     severity: Debug
   Net.Peers.Ledger:
     severity: Debug
-  Net.Peers.List:
-    severity: Notice
   Net.Peers.LocalRoot:
     severity: Debug
   Net.Peers.PublicRoot:
@@ -212,10 +198,6 @@ TraceOptions:
   Net.Server.Local:
     severity: Silence
   Net.Server.Remote:
-    severity: Debug
-  Net.Subscription.DNS:
-    severity: Debug
-  Net.Subscription.IP:
     severity: Debug
   NodeState:
     severity: Notice
@@ -263,9 +245,23 @@ TraceOptions:
   LeiosFetch.Remote:
     severity: Debug
     maxFrequency: 0
-  Consensus.LeiosKernel:
+  Leios:
     severity: Debug
     maxFrequency: 0
-  Consensus.LeiosPeer:
+  # One line per transaction of every validated EB.
+  Leios.Voting.EbTxValidated:
+    severity: Silence
+  LeiosDB:
     severity: Debug
     maxFrequency: 0
+  LeiosFetch.Client:
+    severity: Debug
+    maxFrequency: 0
+  LeiosFetch.Detail:
+    severity: Debug
+    maxFrequency: 0
+  LeiosFetch.Server:
+    severity: Debug
+    maxFrequency: 0
+  Net.Egress.Standing:
+    severity: Info
