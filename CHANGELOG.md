@@ -5,6 +5,41 @@ We are using the ouroboros-leios repository to cut releases on preliminary versi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 As a minor extension, we may also keep `UNRELEASED` changes on top of it.
 
+## rc-2026w50 - 2026-12-14
+
+A bit later than expected, and built from the `leios-main-compat` branch of each repository: Main-based build that resembles very closely what `cardano-node` 11.3 will become, but with [ledger#6326](https://github.com/IntersectMBO/cardano-ledger/pull/6326) reverted, so that the node can still read the current `musashi` chain. This release adds the experimental new fetching policy for endorser blocks and migrates the Leios trace namespaces to what 11.3 will have.
+
+> [!NOTE]
+>
+> No respin. This node syncs the current `musashi` chain from rc-2026w49 nodes. We only tested syncing from genesis.
+>
+> **Update your trace configuration.** The Leios traces moved out of `Consensus.LeiosKernel` and `Consensus.LeiosPeer` into `Leios.Voting`, `Leios.VoteState`, `LeiosFetch.Client`, `LeiosFetch.Server` and `LeiosDB`. The node logs the old names as `Config namespace error: Illegal namespace Consensus.LeiosKernel` at startup, and their settings no longer apply. [testnet/config](testnet/config/config.json) uses the new names.
+>
+> We might be respinning soon though. The `musashi` chain holds indefinite-length byte strings, which node versions 11.3 and 12.0 no longer accept, so rc-2026w51 will likely need a respin.
+
+- Endorser block closures are fetched with a new fetch and hedge policy [#2513](https://github.com/IntersectMBO/ouroboros-consensus/pull/2513), [network#5477](https://github.com/IntersectMBO/ouroboros-network/pull/5477)
+  - A peer offers a closure only once it holds all of it, and the node turns to another peer when one is too slow.
+  - An endorser block that references a transaction above `maxTxSize` is rejected [#2581](https://github.com/IntersectMBO/ouroboros-consensus/pull/2581)
+- Block producers certify an endorser block only if they hold its closure and the closure applies, and otherwise forge an ordinary block [#2558](https://github.com/IntersectMBO/ouroboros-consensus/pull/2558)
+  - A block whose header turns out invalid is dropped instead of sent to peers that would disconnect.
+  - Blocks no longer exceed the ledger's reference script limits through sub-transactions [#2580](https://github.com/IntersectMBO/ouroboros-consensus/pull/2580)
+- Reading the mempool no longer waits for transactions being added [#2582](https://github.com/IntersectMBO/ouroboros-consensus/pull/2582)
+- A vote that claims a committee seat that does not exist is rejected as it arrives [#2584](https://github.com/IntersectMBO/ouroboros-consensus/pull/2584)
+- `cardano-cli query pool-state`, `pool-params` and `leios-committee` work over node-to-client v24, without the patch of rc-2026w49a [#2572](https://github.com/IntersectMBO/ouroboros-consensus/pull/2572)
+- Built against ouroboros-network 3.0 [network#5492](https://github.com/IntersectMBO/ouroboros-network/pull/5492)
+  - Tx-submission fetches a transaction again when a peer re-announces it after it left that peer's mempool [network#5490](https://github.com/IntersectMBO/ouroboros-network/pull/5490)
+  - Egress scheduling reports how connections rank as `Net.Egress.Standing`, with `egress.standing.*` metrics [network#5473](https://github.com/IntersectMBO/ouroboros-network/pull/5473)
+- Dijkstra block bodies are validated with the ledger's fixed checks, and Dijkstra transactions can fail with `OutsideForecast` [ledger#6336](https://github.com/IntersectMBO/cardano-ledger/pull/6336), [ledger#6350](https://github.com/IntersectMBO/cardano-ledger/pull/6350)
+- `cardano-cli` balances Dijkstra transactions with sub-transactions, also signed ones against a running node [api#1402](https://github.com/IntersectMBO/cardano-api/pull/1402), [cli#1507](https://github.com/IntersectMBO/cardano-cli/pull/1507)
+- Leios traces are split by component and their kinds lose the `Leios` prefix [#2559](https://github.com/IntersectMBO/ouroboros-consensus/pull/2559), [node#6806](https://github.com/IntersectMBO/cardano-node/pull/6806)
+  - For example `VoteAcquired` is now `Leios.VoteState.VoteAdded`, and `FetchBodyArrival` is now `LeiosFetch.Client.BlockArrived`.
+  - New metrics `cumulativeTxs`, `cumulativeTxBytes`, `cumulativeTxExUnitsMem` and `cumulativeTxExUnitsSteps`.
+  - Adaptive endorsements trace nothing for now [#2569](https://github.com/IntersectMBO/ouroboros-consensus/pull/2569)
+  - The dashboards and the visualizer in this repository read the new traces. Panels without a source in this node are gone.
+- `PreparedForging`, `true` by default, replaces `PreparedForgingLeadSlots` [node#6808](https://github.com/IntersectMBO/cardano-node/pull/6808)
+  - New `LeiosAnnouncementAgeLimits` with `Send` and `Receive` in seconds, `300` and `600` by default: the node relays announcements up to `Send` old and disconnects a peer that relays one older than `Receive`.
+  - The startup warnings `unrecognised configuration key(s): PreparedForgingLeadSlots` and `Missing EgressBudgetMbps` are harmless.
+
 ## rc-2026w49a - 2026-12-04
 
 A small patch release on top of w49 that patches the Node-to-Client v23 API to support the new queries.

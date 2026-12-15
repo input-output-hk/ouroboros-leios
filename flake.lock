@@ -3,11 +3,11 @@
     "CHaP": {
       "flake": false,
       "locked": {
-        "lastModified": 1796163188,
-        "narHash": "sha256-xpd7Hs+5XiTmbgU0E8+vcV6YGEijyZ/1HcI8AkkdfP8=",
+        "lastModified": 1797027007,
+        "narHash": "sha256-LW45s9yITuVpL/8gWjYsyo/Ws37O/H5j5NWtmxvMsSU=",
         "owner": "intersectmbo",
         "repo": "cardano-haskell-packages",
-        "rev": "c3ef9918279e39257cd915750b476e2607eadd1e",
+        "rev": "368c0ce260885e9558330d070a2f4753045f52e4",
         "type": "github"
       },
       "original": {
@@ -605,16 +605,16 @@
         "utils": "utils_2"
       },
       "locked": {
-        "lastModified": 1796423962,
-        "narHash": "sha256-GmBjgp/Lw0BoDlvyinHlMb0nFmR1da3lTnhetejJUY8=",
+        "lastModified": 1797293114,
+        "narHash": "sha256-Y1MImTAdiUYYR7VKg5yyAOI9l/AR9KmwXYcgnCiOLVU=",
         "owner": "intersectmbo",
         "repo": "cardano-node",
-        "rev": "e03416909feecf583004640c7b914b40f780f95c",
+        "rev": "abef1282d116c90edf22b16b859412eb19dc345d",
         "type": "github"
       },
       "original": {
         "owner": "intersectmbo",
-        "ref": "leios-main",
+        "ref": "leios-main-compat",
         "repo": "cardano-node",
         "type": "github"
       }
@@ -3180,11 +3180,11 @@
         "sodium": "sodium_2"
       },
       "locked": {
-        "lastModified": 1793669181,
-        "narHash": "sha256-wVSyFwCZ/gCIuXyZZ8mE4q6GuXee544EZFM/Yasf5Kg=",
+        "lastModified": 1797212721,
+        "narHash": "sha256-fn7nIx4ckODL0C1MyTAhO2IdVXht4MmROTFFBP0Rp8w=",
         "owner": "input-output-hk",
         "repo": "iohk-nix",
-        "rev": "dc79d0c8a9edbe5050e872e99023d64504caecc0",
+        "rev": "cea7b9b1a29bcc9be500c29659bc093a014c4ebc",
         "type": "github"
       },
       "original": {
