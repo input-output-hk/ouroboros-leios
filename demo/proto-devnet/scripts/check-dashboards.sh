@@ -22,6 +22,7 @@
 #                       existing link rather than updating the one that is there.
 #   top-level id        Grafana's internal numeric handle for one instance. It
 #                       means nothing anywhere else and can collide on import.
+#   duplicate panel ID  A panel link or a shared query can resolve to the wrong panel.
 #   unknown datasource  Anything outside the set below is an exporting instance's
 #                       private uid, e.g. P8E80F9AEF21F6940. It resolves to nothing
 #                       here and the panel is blank with no error.
@@ -113,6 +114,15 @@ for f in "${files[@]}"; do
 
   if [ "$(jq -r 'has("id")' "$f")" = "true" ]; then
     echo "FAIL $base: has a top-level \"id\" ($(jq -r '.id' "$f")); remove it"
+    fail=$((fail + 1))
+  fi
+
+  # Panel links and dashboard-to-dashboard queries rely on unique IDs,
+  # including panels nested inside collapsed rows.
+  duplicate_ids=$(jq -r '[recurse(.panels[]?) | .id? // empty]
+    | group_by(.)[] | select(length > 1) | .[0]' "$f")
+  if [ -n "$duplicate_ids" ]; then
+    echo "FAIL $base: duplicate panel IDs $duplicate_ids"
     fail=$((fail + 1))
   fi
 
