@@ -2,43 +2,32 @@
 //
 // Chained after leios_voting_process, same reasoning: these are sub-kinds of the
 // node stream, not a separate service, so enriching inline keeps the single write.
-// Only the four diffusion kinds are touched; every other line passes straight
+// Only the diffusion namespaces are touched; every other line passes straight
 // through to forward_to untouched, never dropped.
 //
 // Covers the part of the certification story the voting facet cannot see. Voting
 // explains whether seats voted; this explains whether the EB reached them at all
 // and what the fetch path cost to get it there.
 //
-//   Input  : cardano_node_process output -- body = decoded data, kind label set.
-//   Output : same line; the service is refined on the three kinds this facet owns.
-//   Labels : service=cardano-node/leios-diffusion on LeiosBodyHits,
-//            LeiosFetchDecision and LeiosPeerAnnouncement; equivocation on
-//            LeiosPeerAnnouncement.
-//   Metrics: peer_announcements_total, fetch_decision_duration_seconds,
-//            fetch_tracked, fetch_missing_bodies, fetch_peers_inflight,
-//            fetch_inflight_total, fetch_offers_total, fetch_requests_total,
-//            fetch_body_requests_total, fetch_jobs_total, fetch_body_bytes_total,
-//            fetch_tx_bytes_total, body_txs_total, body_tracked_total,
-//            body_acquired_total, body_validated_total, body_mempool_hits_total,
-//            body_missed_both_total, tx_cache_entries, tx_cache_load,
+//   Input  : cardano_node_process output -- body = decoded data, ns and kind labels set.
+//   Output : same line; the service is refined on the LeiosFetch.Client lines this
+//            facet owns.
+//   Labels : service=cardano-node/leios-diffusion on LeiosFetch.Client.BlockTxSources,
+//            ClosureSummary, HedgeOpened and PenaltyCharged.
+//   Metrics: peer_announcements_total, fetch_hedges_total, fetch_penalties_total,
+//            closure_bytes_total, closure_network_bytes_total,
+//            closure_local_bytes_total, body_txs_total, body_acquired_total,
+//            body_validated_total, body_mempool_hits_total, body_local_fills_total,
+//            body_network_total, tx_cache_entries, tx_cache_load,
 //            eb_validation_reapplied_total, eb_validation_applied_total.
 //
-// The service refinement is scoped rather than applied to the whole selector, so
-// the facet becomes discoverable without claiming a kind that voting already owns.
-// See the static_labels stage for why LeiosEbValidated is left alone.
-//
-// Cardinality: equivocation is the only label whose values are new, and it is a
-// bool. The service refinement costs no extra streams, since service is already
-// determined by kind and kind is itself a label, so the streams are split that way
-// regardless. ebHash, electionPool and peer.connectionId all stay in the body.
+// Cardinality: no new labels. ebHash and peer.connectionId stay in the body;
 // connectionId in particular is per-connection and unbounded, so it must never
-// become a label; electionPool is roughly one value per pool and belongs in a query
-// aggregation, not an index. The module is a few tens of series per host,
-// dominated by the one histogram.
+// become a label.
 //
-// Absent kinds cost nothing: no matching lines means stage.match never fires and
-// the series is never created, so this is safe to deploy ahead of any node that
-// does not emit one of the four.
+// Absent namespaces cost nothing: no matching lines means stage.match never fires
+// and the series is never created, so this is safe to deploy ahead of any node
+// that does not emit one of them.
 declare "leios_diffusion_process" {
 	argument "forward_to" { }
 
@@ -48,22 +37,15 @@ declare "leios_diffusion_process" {
 
 	loki.process "enrich" {
 		stage.match {
-			selector = `{kind=~"LeiosBodyHits|LeiosEbValidated|LeiosFetchDecision|LeiosPeerAnnouncement"}`
+			selector = `{ns=~"LeiosFetch[.]Client[.](BlockTxSources|ClosureSummary|HedgeOpened|PenaltyCharged)|LeiosNotify[.]Remote[.]Receive[.]BlockAnnouncement|Leios[.]Voting[.]EbValidated"}`
 
-			// Refines the service on the three kinds this facet exclusively owns. The
-			// point is discovery rather than selection: Grafana's Logs Drilldown builds
-			// its browse list from this label, so the facet gets a
-			// cardano-node/leios-diffusion entry beside leios-voting and call-tracing
-			// without anyone writing a query. Nothing selects these three kinds today,
-			// so the refinement breaks no existing panel.
-			//
-			// LeiosEbValidated is deliberately excluded. It belongs to this facet and to
-			// voting, and a single valued label has to pick one owner:
-			// leios_voting_process runs earlier in the chain and stamps it, and the
-			// throughput dashboard selects it that way. The two counters this module
-			// derives from it read the kind label, which is unaffected either way.
+			// Refines the service on the fetch client lines this facet exclusively
+			// owns, so Grafana's Logs Drilldown lists a cardano-node/leios-diffusion
+			// entry beside leios-voting and call-tracing. LeiosNotify lines stay on
+			// cardano-node, where the visualizer reads them, and EbValidated stays on
+			// leios-voting, which stamps it earlier in the chain.
 			stage.match {
-				selector = `{kind=~"LeiosBodyHits|LeiosFetchDecision|LeiosPeerAnnouncement"}`
+				selector = `{ns=~"LeiosFetch[.]Client[.].*"}`
 
 				stage.static_labels {
 					values = {
@@ -72,31 +54,10 @@ declare "leios_diffusion_process" {
 				}
 			}
 
-			// One line per upstream peer that relayed an announcement, so this is the
-			// un-deduplicated counterpart to LeiosAnnouncementAccepted. The ratio of
-			// the two is announcement fan-in, which is the diffusion redundancy the
-			// vote path can no longer show since w36 made LeiosVoteAcquired fire once
-			// per accepted vote.
-			//
-			// equivocation is labelled rather than left in the body because it is a
-			// bool and the rate of true is the signal: a peer announcing two different
-			// EBs for one election is either faulty or adversarial, and there is
-			// no other view of it.
+			// One line per upstream peer that relays an announcement, so the ratio to
+			// announced EBs is announcement fan-in. Traced at Debug only.
 			stage.match {
-				selector = `{kind="LeiosPeerAnnouncement"}`
-
-				stage.json {
-					expressions = {
-						equivocation = "equivocation",
-					}
-					drop_malformed = true
-				}
-
-				stage.labels {
-					values = {
-						equivocation = "equivocation",
-					}
-				}
+				selector = `{ns="LeiosNotify.Remote.Receive.BlockAnnouncement"}`
 
 				stage.metrics {
 					metric.counter {
@@ -110,165 +71,99 @@ declare "leios_diffusion_process" {
 				}
 			}
 
-			// The fetch scheduler's own account of each decision round. missingBodies
-			// and offersTotal are the pair to read together: bodies wanted against
-			// bodies any peer has offered, so a gap is diffusion failing rather than
-			// the scheduler under-requesting.
+			// The fetch policy turns to another peer when one is too slow, and charges
+			// a peer that does not deliver. Both stay at zero on a healthy network.
 			stage.match {
-				selector = `{kind="LeiosFetchDecision"}`
-
-				stage.json {
-					expressions = {
-						durationSeconds      = "durationSeconds",
-						decisionRequests     = "decisionRequests",
-						decisionBodyRequests = "decisionBodyRequests",
-						decisionJobs         = "decisionJobs",
-						decisionBodyBytes    = "decisionBodyBytes",
-						decisionTxBytes      = "decisionTxBytes",
-						tracked              = "tracked",
-						missingBodies        = "missingBodies",
-						peersInflight        = "peersInflight",
-						inflightTotal        = "inflightTotal",
-						offersTotal          = "offersTotal",
-					}
-					drop_malformed = true
-				}
+				selector = `{ns="LeiosFetch.Client.HedgeOpened"}`
 
 				stage.metrics {
-					// Buckets run sub-millisecond to a second: a decision round is meant
-					// to be cheap, and the interesting failure is it becoming a brake on
-					// the fetch loop rather than its typical value.
-					metric.histogram {
-						name              = "fetch_decision_duration_seconds"
-						description       = "Wall time taken by one Leios fetch decision round"
-						prefix            = "leios_logmetrics_diffusion_"
-						source            = "durationSeconds"
-						buckets           = [0.0005, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0]
-						max_idle_duration = "24h"
-					}
-
-					// Gauges: each decision reports the current state of the world, so the
-					// last value is the meaningful one rather than a sum over rounds.
-					//
-					// These carry a much shorter max_idle_duration than the counters around
-					// them, and the difference is deliberate. A counter degrades honestly when
-					// its source stops, since its rate falls to zero, so it wants a long
-					// window; dropping it would reset the series and break rate() across an
-					// idle period. A gauge does not: alloy keeps exposing the last value, so a
-					// stalled pipeline is indistinguishable from steady state and the panel
-					// reads as live. Five minutes is many missed decision rounds, so the
-					// series drops and the panel goes honestly blank instead. The same
-					// applies to the tx cache gauges below.
-					metric.gauge {
-						name              = "fetch_tracked"
-						description       = "EBs currently tracked by the fetch logic"
-						prefix            = "leios_logmetrics_diffusion_"
-						action            = "set"
-						source            = "tracked"
-						max_idle_duration = "5m"
-					}
-
-					metric.gauge {
-						name              = "fetch_missing_bodies"
-						description       = "Tracked EBs whose body has not been acquired"
-						prefix            = "leios_logmetrics_diffusion_"
-						action            = "set"
-						source            = "missingBodies"
-						max_idle_duration = "5m"
-					}
-
-					metric.gauge {
-						name              = "fetch_peers_inflight"
-						description       = "Peers with at least one request in flight"
-						prefix            = "leios_logmetrics_diffusion_"
-						action            = "set"
-						source            = "peersInflight"
-						max_idle_duration = "5m"
-					}
-
-					metric.gauge {
-						name              = "fetch_inflight_total"
-						description       = "Total requests in flight across peers"
-						prefix            = "leios_logmetrics_diffusion_"
-						action            = "set"
-						source            = "inflightTotal"
-						max_idle_duration = "5m"
-					}
-
-					metric.gauge {
-						name              = "fetch_offers_total"
-						description       = "Total EB offers held across peers"
-						prefix            = "leios_logmetrics_diffusion_"
-						action            = "set"
-						source            = "offersTotal"
-						max_idle_duration = "5m"
-					}
-
-					// Counters: these are per-round quantities that accumulate, so add
-					// rather than set, and rate() over them gives request and byte load.
 					metric.counter {
-						name              = "fetch_requests_total"
-						description       = "Requests issued by the fetch decision logic"
+						name              = "fetch_hedges_total"
+						description       = "Hedge requests opened to another peer because one was too slow"
 						prefix            = "leios_logmetrics_diffusion_"
-						action            = "add"
-						source            = "decisionRequests"
-						max_idle_duration = "24h"
-					}
-
-					metric.counter {
-						name              = "fetch_body_requests_total"
-						description       = "EB body requests issued"
-						prefix            = "leios_logmetrics_diffusion_"
-						action            = "add"
-						source            = "decisionBodyRequests"
-						max_idle_duration = "24h"
-					}
-
-					metric.counter {
-						name              = "fetch_jobs_total"
-						description       = "Fetch jobs created"
-						prefix            = "leios_logmetrics_diffusion_"
-						action            = "add"
-						source            = "decisionJobs"
-						max_idle_duration = "24h"
-					}
-
-					metric.counter {
-						name              = "fetch_body_bytes_total"
-						description       = "EB body bytes requested"
-						prefix            = "leios_logmetrics_diffusion_"
-						action            = "add"
-						source            = "decisionBodyBytes"
-						max_idle_duration = "24h"
-					}
-
-					metric.counter {
-						name              = "fetch_tx_bytes_total"
-						description       = "EB transaction bytes requested"
-						prefix            = "leios_logmetrics_diffusion_"
-						action            = "add"
-						source            = "decisionTxBytes"
+						action            = "inc"
+						match_all         = true
 						max_idle_duration = "24h"
 					}
 				}
 			}
 
-			// What an EB's closure cost to validate, and how much of it the tx cache
-			// spared. validated over txsInEb is the share that needed full validation;
-			// the rest was already tracked, already in the mempool, or reapplied.
 			stage.match {
-				selector = `{kind="LeiosBodyHits"}`
+				selector = `{ns="LeiosFetch.Client.PenaltyCharged"}`
+
+				stage.metrics {
+					metric.counter {
+						name              = "fetch_penalties_total"
+						description       = "Penalties charged to peers that did not deliver"
+						prefix            = "leios_logmetrics_diffusion_"
+						action            = "inc"
+						match_all         = true
+						max_idle_duration = "24h"
+					}
+				}
+			}
+
+			// What each closure cost: its bytes, those fetched from peers and those
+			// the node already held. Network over closure bytes is the share diffusion
+			// had to carry.
+			stage.match {
+				selector = `{ns="LeiosFetch.Client.ClosureSummary"}`
 
 				stage.json {
 					expressions = {
-						txsInEb      = "txsInEb",
-						tracked      = "tracked",
-						acquired     = "acquired",
-						validated    = "validated",
-						mempoolHits  = "mempoolHits",
-						missedBoth   = "missedBoth",
-						cacheTxCount = "cacheTxCount",
-						cacheLoad    = "cacheLoad",
+						closureBytes = "closureBytes",
+						networkBytes = "uniqueNetworkBytes",
+						localBytes   = "localBytes",
+					}
+					drop_malformed = true
+				}
+
+				stage.metrics {
+					metric.counter {
+						name              = "closure_bytes_total"
+						description       = "Bytes of the EB closures acquired"
+						prefix            = "leios_logmetrics_diffusion_"
+						action            = "add"
+						source            = "closureBytes"
+						max_idle_duration = "24h"
+					}
+
+					metric.counter {
+						name              = "closure_network_bytes_total"
+						description       = "EB closure bytes fetched from peers, each transaction once"
+						prefix            = "leios_logmetrics_diffusion_"
+						action            = "add"
+						source            = "networkBytes"
+						max_idle_duration = "24h"
+					}
+
+					metric.counter {
+						name              = "closure_local_bytes_total"
+						description       = "EB closure bytes the node already held"
+						prefix            = "leios_logmetrics_diffusion_"
+						action            = "add"
+						source            = "localBytes"
+						max_idle_duration = "24h"
+					}
+				}
+			}
+
+			// Where the transactions of each arriving EB body come from: the tx cache,
+			// other EBs in the LeiosDB, the mempool, or peers. txCache.acquired over
+			// txCache.txsInEb is the cache hit rate at body arrival.
+			stage.match {
+				selector = `{ns="LeiosFetch.Client.BlockTxSources"}`
+
+				stage.json {
+					expressions = {
+						txsInEb      = "txCache.txsInEb",
+						acquired     = "txCache.acquired",
+						validated    = "txCache.validated",
+						cacheTxCount = "txCache.txCount",
+						cacheLoad    = "txCache.load",
+						mempool      = "mempool",
+						localFills   = "localFills",
+						remaining    = "remaining",
 					}
 					drop_malformed = true
 				}
@@ -276,7 +171,7 @@ declare "leios_diffusion_process" {
 				stage.metrics {
 					metric.counter {
 						name              = "body_txs_total"
-						description       = "Transactions referenced by acquired EB bodies"
+						description       = "Transactions referenced by arriving EB bodies"
 						prefix            = "leios_logmetrics_diffusion_"
 						action            = "add"
 						source            = "txsInEb"
@@ -284,17 +179,8 @@ declare "leios_diffusion_process" {
 					}
 
 					metric.counter {
-						name              = "body_tracked_total"
-						description       = "EB transactions already tracked when the body arrived"
-						prefix            = "leios_logmetrics_diffusion_"
-						action            = "add"
-						source            = "tracked"
-						max_idle_duration = "24h"
-					}
-
-					metric.counter {
 						name              = "body_acquired_total"
-						description       = "EB transactions acquired for the body"
+						description       = "EB transactions the tx cache already held when the body arrived"
 						prefix            = "leios_logmetrics_diffusion_"
 						action            = "add"
 						source            = "acquired"
@@ -303,7 +189,7 @@ declare "leios_diffusion_process" {
 
 					metric.counter {
 						name              = "body_validated_total"
-						description       = "EB transactions that needed full validation"
+						description       = "EB transactions the tx cache held already validated"
 						prefix            = "leios_logmetrics_diffusion_"
 						action            = "add"
 						source            = "validated"
@@ -312,22 +198,34 @@ declare "leios_diffusion_process" {
 
 					metric.counter {
 						name              = "body_mempool_hits_total"
-						description       = "EB transactions already held in the mempool"
+						description       = "EB transactions taken from the mempool"
 						prefix            = "leios_logmetrics_diffusion_"
 						action            = "add"
-						source            = "mempoolHits"
+						source            = "mempool"
 						max_idle_duration = "24h"
 					}
 
 					metric.counter {
-						name              = "body_missed_both_total"
-						description       = "EB transactions found in neither the cache nor the mempool"
+						name              = "body_local_fills_total"
+						description       = "EB transactions taken from other EBs in the LeiosDB"
 						prefix            = "leios_logmetrics_diffusion_"
 						action            = "add"
-						source            = "missedBoth"
+						source            = "localFills"
 						max_idle_duration = "24h"
 					}
 
+					metric.counter {
+						name              = "body_network_total"
+						description       = "EB transactions left to fetch from peers"
+						prefix            = "leios_logmetrics_diffusion_"
+						action            = "add"
+						source            = "remaining"
+						max_idle_duration = "24h"
+					}
+
+					// Gauges: the last value is the meaningful one, and alloy keeps exposing
+					// it, so a short max_idle_duration drops a stale value once the node
+					// stops reporting.
 					metric.gauge {
 						name              = "tx_cache_entries"
 						description       = "Transactions currently held in the Leios tx cache"
@@ -348,29 +246,17 @@ declare "leios_diffusion_process" {
 				}
 			}
 
-			// The second of the two cache measurement points, kept here beside the
-			// first so the pair is comparable. LeiosBodyHits above reports the cache
-			// at body acquisition; this reports what the cache was worth at vote time,
-			// as the split between transactions reapplied and those needing full
-			// application. reapplied over reapplied plus applied is the hit rate.
-			//
-			// The kind also belongs to the voting facet, which re-stamps its service
-			// label, and that is deliberate: voting owns the line, this owns the
-			// counters. Selecting on kind rather than service keeps the two
-			// independent, so neither module has to know the other ran.
-			//
-			// Exists to retire an expensive query rather than to add a view. The
-			// throughput dashboard computes this hit rate in LogQL today, with a
-			// label_format doing Sprig arithmetic on every matching line and then an
-			// unwrap; as two counters it becomes a Mimir ratio. No new Loki label and
-			// no new lines, so the index is untouched.
+			// What the tx cache was worth at vote time: the split between transactions
+			// reapplied and those validated in full. reapplied over reapplied plus
+			// validated is the hit rate, as two counters rather than LogQL arithmetic
+			// on every line.
 			stage.match {
-				selector = `{kind="LeiosEbValidated"}`
+				selector = `{ns="Leios.Voting.EbValidated"}`
 
 				stage.json {
 					expressions = {
 						reapplied = "reapplied",
-						applied   = "applied",
+						applied   = "validated",
 					}
 					drop_malformed = true
 				}
@@ -387,7 +273,7 @@ declare "leios_diffusion_process" {
 
 					metric.counter {
 						name              = "eb_validation_applied_total"
-						description       = "EB transactions needing full application at vote time"
+						description       = "EB transactions validated in full at vote time"
 						prefix            = "leios_logmetrics_diffusion_"
 						action            = "add"
 						source            = "applied"

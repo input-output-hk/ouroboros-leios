@@ -57,7 +57,7 @@ const MESSAGE_GROUPS: MessageGroup[] = [
     type: EMessageType.Votes,
     label: "Votes",
     color: EMessageColor.VOTES,
-    // `LeiosVoted`, one per (rbHash, voterId) -- the unique votes cast. Note
+    // `Voted`, one per (rbHash, seat) -- the unique votes cast. Note
     // the columns count different units on this row: sent/received come from
     // `MsgLeiosVotes`, and one such message carries a bundle of votes.
     created: EServerMessageType.VotesGenerated,

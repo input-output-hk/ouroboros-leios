@@ -19,7 +19,7 @@
           "uid": "loki"
         },
         "enable": false,
-        "expr": "{service=\"cardano-node\", ns=\"Consensus.LeiosKernel.BlockCertified\"}",
+        "expr": "{service=\"cardano-node\", ns=\"Forge.Loop.Certifying\"}",
         "hide": false,
         "iconColor": "green",
         "name": "Show Leios certifications",
@@ -36,7 +36,7 @@
           "uid": "loki"
         },
         "enable": false,
-        "expr": "{service=\"cardano-node\", ns=\"Consensus.LeiosKernel.BlockAnnounced\"}",
+        "expr": "{service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\"}",
         "hide": false,
         "iconColor": "yellow",
         "name": "Show Leios announcements",

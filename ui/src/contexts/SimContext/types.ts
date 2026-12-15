@@ -66,7 +66,7 @@ export interface IChainEB {
    *  For sources without per-vote weight, contributions are 1 per vote. */
   voteCount?: number;
   /** Per-vote records that fed `voteCount`, as carried in the prototype's
-   *  `LeiosVoted` traces. Used to surface a per-voter breakdown in the
+   *  `Voted` traces. Used to surface a per-voter breakdown in the
    *  details panel. Empty / absent for simulator traces that aggregate
    *  votes by EB without preserving individual records. */
   votes?: IVote[];

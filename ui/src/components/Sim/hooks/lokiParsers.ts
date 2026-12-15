@@ -106,18 +106,16 @@ const getNodesFromConnection = (connectionId: string): [string, string] => {
 // memory bound; in practice an entry lives only ~ms before being consumed
 // and deleted. Events for the same RB on the producer:
 //
-//   - Consensus.LeiosKernel.LeiosBlockCertified { kind: LeiosBlockCertified,
-//                                                  atSlot, ebHash }
-//     (only when this RB certifies an earlier EB; slot-keyed because the RB
-//     hash isn't known yet)
-//
-//   - Consensus.LeiosKernel.LeiosBlockAnnounced { kind: LeiosBlockAnnounced,
-//                                                  rbHash, ebHash, ebSlot }
+//   - Forge.Loop.ForgedEndorserBlock { endorserBlock: { hash }, rankingBlock }
 //     (only when this RB announces a fresh EB; rb-hash-keyed)
 //
-//   - Forge.Loop.ForgedBlock { block, blockNo, blockPrev, slot }
-//     promotes the slot-keyed cert (if any) to a hash-keyed entry alongside
-//     parent and block-number info
+//   - Forge.Loop.ForgedBlock { block, blockNo, blockPrev, slot,
+//                              certifiedEndorserBlock? }
+//     records parent, block-number and the EB this RB certifies, if any
+//
+//   rc-2026w49 nodes trace Consensus.LeiosKernel.BlockCertified { atSlot,
+//   ebHash } (slot-keyed, promoted by ForgedBlock) and
+//   Consensus.LeiosKernel.BlockAnnounced { rbHash, ebHash } instead.
 //
 //   - Forge.Loop.AdoptedBlock { blockHash, blockSize, slot }
 //     emits the final RBGenerated, draining the hash-keyed entries
@@ -191,10 +189,23 @@ const parseRankingBlockGenerated = (
       return null;
     }
 
+    // The forged EB names its announcing RB. Not claimed, so that
+    // parseEndorserBlockGenerated still sees the line.
+    if (
+      streamLabels.ns === "Forge.Loop.ForgedEndorserBlock" &&
+      log.rankingBlock !== undefined &&
+      log.endorserBlock?.hash !== undefined
+    ) {
+      evictOldest(pendingAnnouncements, PENDING_CAP);
+      pendingAnnouncements.set(log.rankingBlock, log.endorserBlock.hash);
+      return null;
+    }
+
     // Step 2: forge. Promote the cert (if any) from slot-keyed to hash-keyed.
     if (streamLabels.ns === "Forge.Loop.ForgedBlock" && log.block) {
       const certKey = `${streamLabels.process}:${log.slot}`;
-      const certifiesEbId = pendingCerts.get(certKey);
+      const certifiesEbId =
+        log.certifiedEndorserBlock ?? pendingCerts.get(certKey);
       pendingCerts.delete(certKey);
       evictOldest(pendingForges, PENDING_CAP);
       pendingForges.set(log.block, {
@@ -326,6 +337,20 @@ const parseEndorserBlockGenerated = (
   try {
     const log = JSON.parse(logLine);
 
+    if (log.kind === "TraceForgedEndorserBlock" && log.endorserBlock) {
+      const message: IEndorserBlockGenerated = {
+        type: EServerMessageType.EBGenerated,
+        id: log.endorserBlock.hash,
+        slot: log.slot,
+        producer: streamLabels.process,
+        size_bytes: log.endorserBlock.size,
+        closure_size_bytes: log.measure?.txSizeBytes,
+      };
+
+      return { time_s: timestamp, message };
+    }
+
+    // rc-2026w49
     if (log.kind === "LeiosBlockForged") {
       const message: IEndorserBlockGenerated = {
         type: EServerMessageType.EBGenerated,
@@ -339,7 +364,11 @@ const parseEndorserBlockGenerated = (
       return { time_s: timestamp, message };
     }
   } catch (error) {
-    console.warn("Failed to parse LeiosBlockForged log line:", logLine, error);
+    console.warn(
+      "Failed to parse ForgedEndorserBlock log line:",
+      logLine,
+      error,
+    );
   }
 
   return null;
@@ -581,16 +610,22 @@ const parseVotesGenerated = (
   try {
     const log = JSON.parse(logLine);
 
-    // {"kind":"LeiosVoted","vote":{"rbHash":"...","voterId":228},"weight":0.333}
+    // ns=Leios.Voting.Voted {"kind":"Voted","rbHash":"...","seat":228,"ebHash":"...","slot":64}
+    // rc-2026w49: {"kind":"LeiosVoted","vote":{"rbHash":"...","voterId":228}}
     //
     // Votes target the announcing RB's hash (the EB is resolved indirectly
     // via the RB's `announces` relation). `weight` is a stake fraction in
-    // [0,1]; the network-side `MsgLeiosVotes` still doesn't carry weight,
-    // only the producer's `LeiosVoted` does.
-    if (log.kind === "LeiosVoted" && log.vote) {
+    // [0,1]; when a trace carries none, each vote counts as 1.
+    const voted =
+      streamLabels.ns === "Leios.Voting.Voted" && log.rbHash !== undefined
+        ? { rbHash: log.rbHash, voterId: log.seat }
+        : log.kind === "LeiosVoted" && log.vote
+          ? log.vote
+          : undefined;
+    if (voted) {
       const weight = typeof log.weight === "number" ? log.weight : undefined;
-      const rbHash: string | undefined = log.vote.rbHash;
-      const voterId: number | undefined = log.vote.voterId;
+      const rbHash: string | undefined = voted.rbHash;
+      const voterId: number | undefined = voted.voterId;
       const message: IVotesGenerated = {
         type: EServerMessageType.VotesGenerated,
         id: `vote-${rbHash}-${voterId}`,
@@ -609,7 +644,7 @@ const parseVotesGenerated = (
       return { time_s: timestamp, message };
     }
   } catch (error) {
-    console.warn("Failed to parse LeiosVoted log line:", logLine, error);
+    console.warn("Failed to parse Voted log line:", logLine, error);
   }
 
   return null;

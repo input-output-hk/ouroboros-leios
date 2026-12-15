@@ -2,44 +2,38 @@
 //
 // Chained after cardano_node_process rather than fanned: votes are a sub-kind of
 // the node stream, not a separate service, so enriching inline keeps the single
-// write. Only the vote-decision kinds are touched; every other line passes
+// write. Only the voting namespaces are touched; every other line passes
 // straight through to forward_to untouched, still part of the one node write,
 // never dropped.
 //
-// The facet spans the whole decision, not just the cast vote: an EB's vote is
-// scheduled, its closure validated, and then either cast or declined. Labelling
-// all five keeps the voting dashboard on one service instead of reaching back
-// into service="cardano-node" for half its panels.
+// The facet spans the whole decision, not just the cast vote: an EB's closure is
+// validated, and then a vote is either cast or declined. Labelling all of them
+// keeps the voting dashboard on one service instead of reaching back into
+// service="cardano-node" for half its panels.
 //
-//   Input  : cardano_node_process output -- body = decoded data, kind label set.
+//   Input  : cardano_node_process output -- body = decoded data, ns and kind labels set.
 //   Output : same line; on vote lines the service is refined and voterId indexed.
-//   Labels : service=cardano-node/leios-voting, plus voterId on cast/acquired
-//            lines only -- the other kinds carry no vote.voterId -- and reason
-//            on declined lines.
-//   Metrics: voted_weight_total, votes_cast_total, votes_scheduled_total,
-//            votes_declined_total, votes_acquired_total, vote_tally,
-//            vote_threshold.
+//   Labels : service=cardano-node/leios-voting, plus voterId (the seat) on
+//            Voted and VoteAdded lines only, and reason on NotVoted lines.
+//   Metrics: votes_cast_total, votes_scheduled_total, votes_declined_total,
+//            votes_acquired_total, vote_tally.
 //
-// Participation is votes_cast_total over votes_scheduled_total: every EB whose
-// vote is scheduled is one the node was asked to vote on, so the ratio is the
-// share actually cast, and it stays readable when nothing certifies. Scheduled
-// and declined lines carry no vote.voterId, so those two counters are per
-// instance while the cast counter also carries voterId. Join them on instance,
-// which holds however many pools a node votes for.
-//   Example input:
+// Participation is votes_cast_total over votes_scheduled_total: every vote round
+// ends in Voted or NotVoted, so their sum is the rounds the node decided. A node
+// voting with several keys casts one Voted per seat but declines once per EB, so
+// its ratio overstates participation when it declines. The cast counter also
+// carries voterId; join the others on instance.
+//   Example input (Leios.VoteState.VoteAdded):
 //     {
-//       "kind": "LeiosVoteAcquired",
-//       "vote": {
-//         "rbHash": "e9df5c66...",
-//         "voterId": 44
-//       },
+//       "kind": "VoteAdded",
+//       "rbHash": "e9df5c66...",
+//       "seat": 44,
 //       "weight": 0.187125064554,
-//       "tally": 0.731044920000,
-//       "threshold": 0.750000000000
+//       "tally": 0.731044920000
 //     }
 //
 // rbHash is not labelled, since it is roughly one value per block; it stays in the
-// body for `| json` as vote.rbHash, which also keeps the counters bounded.
+// body for `| json`, which also keeps the counters bounded.
 declare "leios_voting_process" {
 	argument "forward_to" { }
 
@@ -49,7 +43,7 @@ declare "leios_voting_process" {
 
 	loki.process "enrich" {
 		stage.match {
-			selector = `{kind=~"LeiosEbValidated|LeiosNotVoted|LeiosVoteAcquired|LeiosVoteScheduled|LeiosVoted"}`
+			selector = `{ns=~"Leios[.]Voting[.](EbValidating|EbValidated|Voted|NotVoted)|Leios[.]VoteState[.]VoteAdded"}`
 
 			stage.static_labels {
 				values = {
@@ -57,36 +51,27 @@ declare "leios_voting_process" {
 				}
 			}
 
-			// Certification margin. LeiosVoteAcquired is emitted once per accepted
-			// vote, not once per arrival -- the same vote reaches us from every peer
-			// holding it and those return AlreadyKnown -- so an EB produces one
-			// rising series and the top populated bucket is roughly the best tally
-			// that point reached. That is the only view of how close a point came
-			// when it never certified, since only certified points reach the chain
-			// and so db-sync sees nothing at all.
+			// Certification margin. VoteAdded is emitted once per accepted vote, not
+			// once per arrival -- the same vote reaches us from every peer holding it
+			// and those trace VoteAlreadyKnown -- so an EB produces one rising series
+			// and the top populated bucket is roughly the best tally that point
+			// reached. That is the only view of how close a point came when it never
+			// certified, since only certified points reach the chain.
 			//
-			// Buckets crowd 0.75 because the question is near-miss versus far-miss:
-			// stalling at 0.74 is a diffusion problem, stalling at 0.45 is structural.
-			// 0.75 is leiosQuorumStakeThreshold in the Dijkstra genesis, but it is a
-			// protocol parameter rather than a constant, so vote_threshold is emitted
-			// alongside to show where the line actually sits. If it ever moves off
-			// 0.75 these buckets stop straddling it and want revisiting; read
-			// vote_tally against vote_threshold rather than against a literal.
-			//
-			// rbHash stays in the body, so the exact per-point maximum is a Loki
-			// `| json | max by (rbHash)` rather than a label.
+			// Buckets crowd 0.75, leiosQuorumStakeThreshold in the Dijkstra genesis,
+			// because the question is near-miss versus far-miss: stalling at 0.74 is a
+			// diffusion problem, stalling at 0.45 is structural.
 			//
 			// MUST stay ahead of the voterId stage below. stage.metrics takes the
 			// entry's labels as they stand at that point in the pipeline, so moving
 			// this after voterId is applied multiplies a 14-bucket histogram by the
 			// committee seat count.
 			stage.match {
-				selector = `{kind="LeiosVoteAcquired"}`
+				selector = `{ns="Leios.VoteState.VoteAdded"}`
 
 				stage.json {
 					expressions = {
-						tally     = "tally",
-						threshold = "threshold",
+						tally = "tally",
 					}
 					drop_malformed = true
 				}
@@ -101,30 +86,27 @@ declare "leios_voting_process" {
 						max_idle_duration = "24h"
 					}
 
-					// The quorum in force when the tally was taken, carried per line by
-					// the node because the committee that validated the vote turns over
-					// at epoch boundaries. A gauge rather than a histogram: it is one
-					// value at a time and the point is to detect it changing.
-					metric.gauge {
-						name              = "vote_threshold"
-						description       = "The Leios quorum stake threshold in force, as a fraction of committee weight"
+					// One per accepted vote, so this is also the per-point tally update
+					// count.
+					metric.counter {
+						name              = "votes_acquired_total"
+						description       = "The total votes acquired"
 						prefix            = "leios_logmetrics_leios_"
-						action            = "set"
-						source            = "threshold"
+						action            = "inc"
+						match_all         = true
 						max_idle_duration = "24h"
 					}
 				}
 			}
 
-			// Only the cast/acquired lines carry vote.voterId, so the parse and the
-			// label stay scoped to them: the label is bounded by committee size, and
-			// the kinds without a voter never see a stage built for one.
+			// Only the cast and accepted lines carry a seat, so the parse and the label
+			// stay scoped to them: the label is bounded by committee size.
 			stage.match {
-				selector = `{kind=~"LeiosVoteAcquired|LeiosVoted"}`
+				selector = `{ns=~"Leios[.]Voting[.]Voted|Leios[.]VoteState[.]VoteAdded"}`
 
 				stage.json {
 					expressions = {
-						voterId = "vote.voterId",
+						voterId = "seat",
 					}
 					drop_malformed = true
 				}
@@ -137,27 +119,9 @@ declare "leios_voting_process" {
 			}
 
 			stage.match {
-				selector = `{kind="LeiosVoted"}`
-
-				stage.json {
-					expressions = {
-						weight = "weight",
-					}
-				}
+				selector = `{ns="Leios.Voting.Voted"}`
 
 				stage.metrics {
-					metric.counter {
-						name              = "voted_weight_total"
-						description       = "The total accumulated voting weight"
-						prefix            = "leios_logmetrics_leios_"
-						action            = "add"
-						source            = "weight"
-						max_idle_duration = "24h"
-					}
-
-					// Counted as well as weighted: a weight sum moves when the committee
-					// reweights, so only a plain count divides into votes_scheduled_total
-					// to give participation.
 					metric.counter {
 						name              = "votes_cast_total"
 						description       = "The total votes cast"
@@ -169,15 +133,14 @@ declare "leios_voting_process" {
 				}
 			}
 
-			// The denominator for participation. Every scheduled vote is an EB this
-			// node was asked to vote on, whether or not the vote was later cast.
+			// The denominator for participation: every vote round decided, cast or not.
 			stage.match {
-				selector = `{kind="LeiosVoteScheduled"}`
+				selector = `{ns=~"Leios[.]Voting[.](Voted|NotVoted)"}`
 
 				stage.metrics {
 					metric.counter {
 						name              = "votes_scheduled_total"
-						description       = "The total votes scheduled"
+						description       = "The total vote rounds decided, cast or declined"
 						prefix            = "leios_logmetrics_leios_"
 						action            = "inc"
 						match_all         = true
@@ -187,17 +150,22 @@ declare "leios_voting_process" {
 			}
 
 			// Declines are labelled by reason so a participation dip can be read
-			// straight off: chainTipDoesNotAnnounce is announcement diffusion losing
-			// the race, tooLate is the vote window closing first. The reason set is
-			// small and node-defined, so it is safe to label.
+			// straight off: TipDoesNotAnnounce is announcement diffusion losing the
+			// race, TooLate is the vote window closing first. Only the constructor is
+			// labelled, since some reasons carry a slot or a duration.
 			stage.match {
-				selector = `{kind="LeiosNotVoted"}`
+				selector = `{ns="Leios.Voting.NotVoted"}`
 
 				stage.json {
 					expressions = {
 						reason = "reason",
 					}
 					drop_malformed = true
+				}
+
+				stage.regex {
+					expression = `^(?P<reason>\w+)`
+					source     = "reason"
 				}
 
 				stage.labels {
@@ -209,24 +177,7 @@ declare "leios_voting_process" {
 				stage.metrics {
 					metric.counter {
 						name              = "votes_declined_total"
-						description       = "The total votes scheduled but not cast, by reason"
-						prefix            = "leios_logmetrics_leios_"
-						action            = "inc"
-						match_all         = true
-						max_idle_duration = "24h"
-					}
-				}
-			}
-
-			// One per accepted vote since w36, so this is also the per-point tally
-			// update count that a separate tally_updates_total used to carry.
-			stage.match {
-				selector = `{kind="LeiosVoteAcquired"}`
-
-				stage.metrics {
-					metric.counter {
-						name              = "votes_acquired_total"
-						description       = "The total votes acquired"
+						description       = "The total vote rounds declined, by reason"
 						prefix            = "leios_logmetrics_leios_"
 						action            = "inc"
 						match_all         = true

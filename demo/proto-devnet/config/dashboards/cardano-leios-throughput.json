@@ -19,7 +19,7 @@
           "uid": "loki"
         },
         "enable": false,
-        "expr": "{service=\"cardano-node\", ns=\"Consensus.LeiosKernel.BlockCertified\"}",
+        "expr": "{service=\"cardano-node\", ns=\"Forge.Loop.Certifying\"}",
         "hide": false,
         "iconColor": "green",
         "name": "Show Leios certifications",
@@ -36,7 +36,7 @@
           "uid": "loki"
         },
         "enable": false,
-        "expr": "{service=\"cardano-node\", ns=\"Consensus.LeiosKernel.BlockAnnounced\"}",
+        "expr": "{service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\"}",
         "hide": false,
         "iconColor": "yellow",
         "name": "Show Leios announcements",
@@ -379,7 +379,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Transactions per forged endorser block, per node, averaged over the Rate / avg window.\n\nRead the shape, not the level: a flat top means a size limit is binding, while scatter below the ceiling means the forge time budget is. The red line is the hard per-EB transaction cap, which no protocol parameter can raise.\n\nDashed lines on the right axis are each producer's adaptive endorsements capacity scale (LeiosAdaptiveEb). Where a producer has it enabled, the fill should track its scale: the EB capacity is cut to that share after announcements miss their quorum. See the Adaptive endorsements panel for why.",
+      "description": "Transactions per forged endorser block, per node, averaged over the Rate / avg window.\n\nRead the shape, not the level: a flat top means a size limit is binding, while scatter below the ceiling means the forge time budget is. The red line is the hard per-EB transaction cap, which no protocol parameter can raise.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -436,68 +436,7 @@
             ]
           }
         },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byFrameRefID",
-              "options": "B"
-            },
-            "properties": [
-              {
-                "id": "custom.axisPlacement",
-                "value": "right"
-              },
-              {
-                "id": "custom.axisLabel",
-                "value": "Capacity scale"
-              },
-              {
-                "id": "unit",
-                "value": "percentunit"
-              },
-              {
-                "id": "min",
-                "value": 0
-              },
-              {
-                "id": "max",
-                "value": 1
-              },
-              {
-                "id": "custom.drawStyle",
-                "value": "line"
-              },
-              {
-                "id": "custom.lineWidth",
-                "value": 2
-              },
-              {
-                "id": "custom.lineStyle",
-                "value": {
-                  "fill": "dash",
-                  "dash": [
-                    10,
-                    10
-                  ]
-                }
-              },
-              {
-                "id": "custom.showPoints",
-                "value": "never"
-              },
-              {
-                "id": "custom.spanNulls",
-                "value": true
-              },
-              {
-                "id": "custom.thresholdsStyle",
-                "value": {
-                  "mode": "off"
-                }
-              }
-            ]
-          }
-        ]
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -530,21 +469,10 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "avg_over_time({service=\"cardano-node\", kind=\"LeiosBlockForged\", instance=~\"$instance\"} | json txs=\"numTxs\" | unwrap txs [${window}s]) by (instance)",
+          "expr": "avg_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\", instance=~\"$instance\"} | json txs=\"endorserBlock.references\" | unwrap txs [${window}s]) by (instance)",
           "legendFormat": "{{instance}}",
           "queryType": "range",
           "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "editorMode": "code",
-          "expr": "avg_over_time({service=\"cardano-node\", kind=\"LeiosAdaptiveEb\", instance=~\"$instance\"} | json scale=\"ebCapacityScale\" | unwrap scale [${window}s]) by (instance)",
-          "legendFormat": "{{instance}} capacity scale",
-          "queryType": "range",
-          "refId": "B"
         }
       ],
       "title": "Endorser block fill",
@@ -641,7 +569,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum by (instance) (sum_over_time({service=\"cardano-node\", kind=\"LeiosBlockForged\", instance=~\"$instance\"} | json txs=\"numTxs\" | unwrap txs [${window}s])) / ${window}",
+          "expr": "sum by (instance) (sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\", instance=~\"$instance\"} | json txs=\"endorserBlock.references\" | unwrap txs [${window}s])) / ${window}",
           "legendFormat": "{{instance}}",
           "queryType": "range",
           "refId": "A"
@@ -740,7 +668,7 @@
           },
           "direction": "backward",
           "editorMode": "builder",
-          "expr": "max(last_over_time({service=\"cardano-node\", ns=\"Consensus.LeiosKernel.BlockAnnounced\"} | label_format ts=`{{ __timestamp__.UnixMilli }}` | unwrap ts [1h]))",
+          "expr": "max(last_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\"} | label_format ts=`{{ __timestamp__.UnixMilli }}` | unwrap ts [1h]))",
           "hide": false,
           "instant": false,
           "legendFormat": "announced_ts",
@@ -755,7 +683,7 @@
           },
           "direction": "backward",
           "editorMode": "builder",
-          "expr": "max(last_over_time({service=\"cardano-node\", ns=\"Consensus.LeiosKernel.BlockCertified\"} | label_format ts=`{{ __timestamp__.UnixMilli }}` | unwrap ts [1h]))",
+          "expr": "max(last_over_time({service=\"cardano-node\", ns=\"Forge.Loop.Certifying\"} | label_format ts=`{{ __timestamp__.UnixMilli }}` | unwrap ts [1h]))",
           "hide": false,
           "instant": false,
           "legendFormat": "certified_ts",
@@ -946,7 +874,7 @@
             "uid": "mimir"
           },
           "editorMode": "builder",
-          "expr": "rate(cardano_node_metrics_cumulativeTxBytes_int{job=\"integrations/cardano-node\", environment=\"leios\", instance=~\"$instance\"}[${window}s]) / 1000",
+          "expr": "rate(cardano_node_metrics_cumulativeTxBytes_counter{job=\"integrations/cardano-node\", environment=\"leios\", instance=~\"$instance\"}[${window}s]) / 1000",
           "legendFormat": "{{instance}}",
           "range": true,
           "refId": "A"
@@ -958,7 +886,7 @@
     {
       "id": 5,
       "type": "histogram",
-      "title": "Announcement age upon arrival",
+      "title": "EB body age upon acquisition",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1092,7 +1020,7 @@
           },
           "direction": "backward",
           "editorMode": "code",
-          "expr": "{kind=\"LeiosAnnouncementAccepted\"} | json age=\"announcementAgeSeconds\" | age != \"\"",
+          "expr": "{service=\"cardano-node\", ns=\"LeiosFetch.Client.BlockAcquired\", instance=~\"$instance\"} | json age=\"age\" | age != \"\"",
           "legendFormat": "{{instance}}",
           "queryType": "range",
           "refId": "A"
@@ -1121,7 +1049,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Cache hit rate when the voting thread validates an EB's closure to decide whether to vote for it -- not the apply path that runs when a certified EB's closure is applied to the chain. Of the txs in the closure, the share the LeiosTxCache spared full validation: reapplied means the cache had already validated the tx, so only the state-dependent checks re-ran; applied means it was validated from scratch. Plotted as reapplied / (reapplied + applied).\n\nThe ratio is computed per validation and then averaged over the Rate / avg window, so every validation in the window contributes equally whatever its closure size. Narrow the window to see individual validations; widen it to see the trend. 0 and 1 are common and real: a closure is often entirely cached or entirely fresh.\n\nPer node, since nodes do not see the same announcement at the same time and a fleet aggregate would average over different EB sets. Narrow with the instance variable, or click a legend entry to isolate a node.\n\nA high hit rate does not imply cheap validation -- reapplyTx runs per tx either way, so validation cost tracks closure size, not this ratio. This is also the work that sits inside the vote window, so it is the cost that can make a vote too late.\n\nGaps are windows in which that node validated nothing.\n\nThe panel below measures the same thing weighted by transaction instead of by validation, from counters rather than a log scan. The two answer different questions and are shown together deliberately.",
+      "description": "Cache hit rate when the voting thread validates an EB's closure to decide whether to vote for it -- not the apply path that runs when a certified EB's closure is applied to the chain. Of the txs in the closure, the share the LeiosTxCache spared full validation: reapplied means the cache had already validated the tx, so only the state-dependent checks re-ran; validated means it was validated from scratch. Plotted as reapplied / (reapplied + validated).\n\nThe ratio is computed per validation and then averaged over the Rate / avg window, so every validation in the window contributes equally whatever its closure size. Narrow the window to see individual validations; widen it to see the trend. 0 and 1 are common and real: a closure is often entirely cached or entirely fresh.\n\nPer node, since nodes do not see the same announcement at the same time and a fleet aggregate would average over different EB sets. Narrow with the instance variable, or click a legend entry to isolate a node.\n\nA high hit rate does not imply cheap validation -- reapplyTx runs per tx either way, so validation cost tracks closure size, not this ratio. This is also the work that sits inside the vote window, so it is the cost that can make a vote too late.\n\nGaps are windows in which that node validated nothing.\n\nThe panel below measures the same thing weighted by transaction instead of by validation, from counters rather than a log scan. The two answer different questions and are shown together deliberately.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1209,7 +1137,7 @@
           },
           "direction": "backward",
           "editorMode": "code",
-          "expr": "avg_over_time({service=\"cardano-node/leios-voting\", instance=~\"$instance\", kind=\"LeiosEbValidated\"} | json | label_format hit=`{{ divf .reapplied (addf .reapplied .applied) }}` | unwrap hit [${window}s]) by (instance)",
+          "expr": "avg_over_time({service=\"cardano-node/leios-voting\", instance=~\"$instance\", ns=\"Leios.Voting.EbValidated\"} | json | label_format hit=`{{ divf .reapplied (addf .reapplied .validated) }}` | unwrap hit [${window}s]) by (instance)",
           "legendFormat": "{{instance}}",
           "queryType": "range",
           "refId": "A"
@@ -1317,192 +1245,6 @@
         }
       ],
       "title": "Cache hit rate, counter-based (weighted by tx, not by validation)",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
-      "description": "Each producer's adaptive endorsements controller (LeiosAdaptiveEb), averaged over the Rate / avg window. Only certifiable announcements count.\n\nVoted is the stake that voted on an announcement, against the quorum threshold (red line). The controller's input on the right axis is the share of them that missed it. Each miss cuts the capacity scale by Decrease (0.8), each quorum made adds Increase (0.01) back, down to MinScale.",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisBorderShow": false,
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "Stake / capacity",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "line",
-            "fillOpacity": 0,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            },
-            "insertNulls": false,
-            "lineInterpolation": "linear",
-            "lineWidth": 1,
-            "pointSize": 4,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "showValues": false,
-            "spanNulls": true,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "dashed"
-            }
-          },
-          "mappings": [],
-          "min": 0,
-          "unit": "percentunit",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "transparent",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 0.75
-              }
-            ]
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byFrameRefID",
-              "options": "C"
-            },
-            "properties": [
-              {
-                "id": "custom.lineWidth",
-                "value": 2
-              },
-              {
-                "id": "custom.lineStyle",
-                "value": {
-                  "fill": "dash",
-                  "dash": [
-                    10,
-                    10
-                  ]
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byFrameRefID",
-              "options": "D"
-            },
-            "properties": [
-              {
-                "id": "custom.axisPlacement",
-                "value": "right"
-              },
-              {
-                "id": "custom.axisLabel",
-                "value": "Missed share"
-              },
-              {
-                "id": "unit",
-                "value": "percentunit"
-              },
-              {
-                "id": "min",
-                "value": 0
-              },
-              {
-                "id": "max",
-                "value": 1
-              },
-              {
-                "id": "custom.drawStyle",
-                "value": "points"
-              },
-              {
-                "id": "custom.thresholdsStyle",
-                "value": {
-                  "mode": "off"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 32
-      },
-      "id": 9,
-      "options": {
-        "legend": {
-          "calcs": [
-            "mean",
-            "min"
-          ],
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "hideZeros": false,
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "editorMode": "code",
-          "expr": "avg_over_time({service=\"cardano-node\", kind=\"LeiosAdaptiveEb\", instance=~\"$instance\"} | json v=\"participation\", c=\"certifiable\" | c=\"true\" | unwrap v [${window}s]) by (instance)",
-          "legendFormat": "{{instance}} voted",
-          "queryType": "range",
-          "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "editorMode": "code",
-          "expr": "avg_over_time({service=\"cardano-node\", kind=\"LeiosAdaptiveEb\", instance=~\"$instance\"} | json v=\"ebCapacityScale\" | unwrap v [${window}s]) by (instance)",
-          "legendFormat": "{{instance}} capacity scale",
-          "queryType": "range",
-          "refId": "C"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "editorMode": "code",
-          "expr": "avg_over_time({service=\"cardano-node\", kind=\"LeiosAdaptiveEb\", instance=~\"$instance\"} | json m=\"missedQuorum\", c=\"certifiable\" | c=\"true\" | label_format miss=`{{ if eq .m \"true\" }}1{{ else }}0{{ end }}` | unwrap miss [${window}s]) by (instance)",
-          "legendFormat": "{{instance}} missed share",
-          "queryType": "range",
-          "refId": "D"
-        }
-      ],
-      "title": "Adaptive endorsements",
       "type": "timeseries"
     }
   ],
