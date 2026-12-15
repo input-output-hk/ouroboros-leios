@@ -40,7 +40,28 @@ def trace_data():
     yield {"kind": "BlockAcquired", "age": 2.5}
     yield {"kind": "BlockAcquired"}  # Missing age must not add an observation.
     yield {"kind": "BlockTxsAcquired", "age": 3}
+    yield {
+        "kind": "ClosureSummary",
+        "closureBytes": 100,
+        "localBytes": 30,
+        "uniqueNetworkBytes": 70,
+    }
+    yield {"kind": "HedgeOpened"}
+    yield {"kind": "PenaltyCharged"}
     yield {"kind": "EbValidated", "validated": 1, "reapplied": 2}
+    yield {
+        "kind": "BlockTxSources",
+        "localFills": 5,
+        "mempool": 2,
+        "remaining": 3,
+        "txCache": {
+            "txsInEb": 10,
+            "acquired": 7,
+            "validated": 6,
+            "txCount": 15,
+            "load": 0.3,
+        },
+    }
 
 
 def verify(metrics, entries):
@@ -86,6 +107,13 @@ def verify(metrics, entries):
     }
     assert list(samples("diffusion_eb_validation_applied_total").values()) == [1]
     assert list(samples("diffusion_eb_validation_reapplied_total").values()) == [2]
+    assert list(samples("diffusion_body_local_fills_total").values()) == [5]
+    assert list(samples("diffusion_body_txs_total").values()) == [10]
+    assert list(samples("diffusion_closure_bytes_total").values()) == [100]
+    assert list(samples("diffusion_closure_local_bytes_total").values()) == [30]
+    assert list(samples("diffusion_closure_network_bytes_total").values()) == [70]
+    assert list(samples("diffusion_fetch_hedges_total").values()) == [1]
+    assert list(samples("diffusion_fetch_penalties_total").values()) == [1]
     for signal, age in (("body", 2.5), ("closure", 3)):
         assert list(samples(f"diffusion_{signal}_age_seconds_sum").values()) == [age]
         assert list(samples(f"diffusion_{signal}_age_last_seconds").values()) == [age]
