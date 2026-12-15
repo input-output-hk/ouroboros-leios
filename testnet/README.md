@@ -132,18 +132,18 @@ For saved queries, select `service="cardano-node/leios-voting"` and
 
 ## Trace events to watch
 
-The pinned `config.json` is meant for stake pool operators: it logs
-`Consensus.LeiosKernel` and `Consensus.LeiosPeer` at `Info`, and the
-per-message `LeiosFetch.Remote` and `LeiosNotify.Remote` traces only at
-`Notice`. Set these to `Debug` when debugging; the vote messages then
-dominate the log. Greppable highlights:
+The standalone launcher writes `config-standalone.json` in the working
+directory. It removes the Playground trace forwarder and sets the vote
+trace level without editing the pinned configuration.
 
-- `"kind":"LeiosBlockForged"` / `"kind":"LeiosBlockCertified"` — EB
-  production and certification (only emitted by block producers).
-- `"kind":"LeiosBlockAcquired"` / `"kind":"LeiosBlockTxsAcquired"` —
-  EB body / tx-closure arrived from a peer.
-- `"kind":"LeiosBlockServed"` / `"kind":"LeiosVoteTooLate"` — what this
-  node served a peer, and votes a peer sent too late.
+- `LeiosFetch.Client.BlockAcquired` and `LeiosFetch.Client.BlockTxsAcquired`
+  report body and transaction closure age in seconds.
+- `Leios.VoteState.Certified`, `QuorumMissed` and `AggregationFailed`
+  report certification outcomes.
+- `Leios.Voting.Voted` and `Leios.Voting.NotVoted` describe local producer
+  decisions. A standalone relay does not produce blocks.
+- The Call Trace dashboard requires a build that emits call events.
+  The stock W50 node does not emit them.
 
 ## Clean up
 

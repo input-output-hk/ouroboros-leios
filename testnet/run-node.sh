@@ -40,13 +40,16 @@ cp -rf "$SOURCE_DIR/config/." "$WORKING_DIR/"
 find "$WORKING_DIR" -mindepth 1 -maxdepth 1 -type f -exec chmod u+w {} +
 cd "$WORKING_DIR"
 
-# X-ray opts into the high-volume tally trace.
+# Keep the published config intact. This relay sends stdout to Alloy and
+# has no trace forwarder. X-ray opts into the high-volume tally trace.
 vote_severity=Info
 if [ "${LEIOS_VOTE_OBSERVER:-0}" = "1" ]; then
   vote_severity=Debug
 fi
 jq --arg severity "$vote_severity" '
-  .TraceOptions["Leios.VoteState.VoteAdded"].severity = $severity
+  del(.TraceOptionForwarder)
+  | .TraceOptions[""].backends |= map(select(. != "Forwarder"))
+  | .TraceOptions["Leios.VoteState.VoteAdded"].severity = $severity
 ' config.json > config-standalone.json
 
 mkdir -p db
