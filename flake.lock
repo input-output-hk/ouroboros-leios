@@ -605,16 +605,16 @@
         "utils": "utils_2"
       },
       "locked": {
-        "lastModified": 1796423962,
-        "narHash": "sha256-GmBjgp/Lw0BoDlvyinHlMb0nFmR1da3lTnhetejJUY8=",
+        "lastModified": 1797293114,
+        "narHash": "sha256-Y1MImTAdiUYYR7VKg5yyAOI9l/AR9KmwXYcgnCiOLVU=",
         "owner": "intersectmbo",
         "repo": "cardano-node",
-        "rev": "e03416909feecf583004640c7b914b40f780f95c",
+        "rev": "abef1282d116c90edf22b16b859412eb19dc345d",
         "type": "github"
       },
       "original": {
         "owner": "intersectmbo",
-        "ref": "leios-main",
+        "ref": "leios-main-compat",
         "repo": "cardano-node",
         "type": "github"
       }

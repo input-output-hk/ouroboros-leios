@@ -61,7 +61,7 @@
     ouroboros-consensus.url = "git+https://github.com/intersectmbo/ouroboros-consensus?ref=leios-prototype&submodules=1";
     # Patched cardano-node — source of cardano-node, cardano-cli, tx-firehose and
     # mempool-monitor across the repo.
-    cardano-node-leios.url = "github:intersectmbo/cardano-node?ref=leios-main";
+    cardano-node-leios.url = "github:intersectmbo/cardano-node?ref=leios-main-compat";
   };
 
   outputs =
