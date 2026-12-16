@@ -97,12 +97,12 @@
           "expr": "cardano_node_metrics_leiosDbVolatileEbs_int",
           "hide": false,
           "instant": false,
-          "legendFormat": "{{alias}}",
+          "legendFormat": "{{instance}}",
           "range": true,
           "refId": "A"
         }
       ],
-      "title": "Volatile ebs",
+      "title": "Volatile EBs",
       "type": "timeseries",
       "description": "Rows of the `ebs` table in the volatile LeiosDB partition."
     },
@@ -196,12 +196,12 @@
           "expr": "cardano_node_metrics_leiosDbImmutableEbs_int",
           "hide": false,
           "instant": false,
-          "legendFormat": "{{alias}}",
+          "legendFormat": "{{instance}}",
           "range": true,
           "refId": "A"
         }
       ],
-      "title": "Immutable ebs",
+      "title": "Immutable EBs",
       "type": "timeseries",
       "description": "Rows of the `ebs` table in the immutable LeiosDB partition."
     },
@@ -298,7 +298,7 @@
           "expr": "cardano_node_metrics_leiosDbWalBytes_int",
           "hide": false,
           "instant": false,
-          "legendFormat": "{{alias}}",
+          "legendFormat": "{{instance}}",
           "range": true,
           "refId": "A"
         }
