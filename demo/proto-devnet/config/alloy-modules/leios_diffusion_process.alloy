@@ -14,7 +14,8 @@
 //            facet owns.
 //   Labels : service=cardano-node/leios-diffusion on LeiosFetch.Client.BlockTxSources,
 //            ClosureSummary, HedgeOpened and PenaltyCharged.
-//   Metrics: peer_announcements_total, fetch_hedges_total, fetch_penalties_total,
+//   Metrics: body_age_seconds, closure_age_seconds, body_age_last_seconds,
+//            closure_age_last_seconds, peer_announcements_total, fetch_hedges_total, fetch_penalties_total,
 //            closure_bytes_total, closure_network_bytes_total,
 //            closure_local_bytes_total, body_txs_total, body_acquired_total,
 //            body_validated_total, body_mempool_hits_total, body_local_fills_total,
@@ -36,6 +37,64 @@ declare "leios_diffusion_process" {
 	}
 
 	loki.process "enrich" {
+		// Both acquisition events use age in seconds. Leave their service as
+		// cardano-node for the visualizer and the existing LogQL queries.
+		stage.match {
+			selector = `{ns="LeiosFetch.Client.BlockAcquired"}`
+
+			stage.json {
+				expressions = {age = "age"}
+			}
+
+			stage.metrics {
+				metric.histogram {
+					name              = "body_age_seconds"
+					description       = "Seconds from the EB slot to body acquisition"
+					prefix            = "leios_logmetrics_diffusion_"
+					source            = "age"
+					buckets           = [0.5, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0, 7.0, 10.0]
+					max_idle_duration = "24h"
+				}
+
+				metric.gauge {
+					name              = "body_age_last_seconds"
+					description       = "Age of the last acquired EB body in seconds"
+					prefix            = "leios_logmetrics_diffusion_"
+					action            = "set"
+					source            = "age"
+					max_idle_duration = "5m"
+				}
+			}
+		}
+
+		stage.match {
+			selector = `{ns="LeiosFetch.Client.BlockTxsAcquired"}`
+
+			stage.json {
+				expressions = {age = "age"}
+			}
+
+			stage.metrics {
+				metric.histogram {
+					name              = "closure_age_seconds"
+					description       = "Seconds from the EB slot to closure acquisition"
+					prefix            = "leios_logmetrics_diffusion_"
+					source            = "age"
+					buckets           = [0.5, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0, 7.0, 10.0]
+					max_idle_duration = "24h"
+				}
+
+				metric.gauge {
+					name              = "closure_age_last_seconds"
+					description       = "Age of the last acquired EB closure in seconds"
+					prefix            = "leios_logmetrics_diffusion_"
+					action            = "set"
+					source            = "age"
+					max_idle_duration = "5m"
+				}
+			}
+		}
+
 		stage.match {
 			selector = `{ns=~"LeiosFetch[.]Client[.](BlockTxSources|ClosureSummary|HedgeOpened|PenaltyCharged)|LeiosNotify[.]Remote[.]Receive[.]BlockAnnouncement|Leios[.]Voting[.]EbValidated"}`
 

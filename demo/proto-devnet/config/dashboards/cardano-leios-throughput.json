@@ -342,7 +342,7 @@
             "uid": "mimir"
           },
           "editorMode": "code",
-          "expr": "sum(rate(leios_logmetrics_txgen_bytes_total{environment=\"leios\", service=\"tx-firehose\"}[${window}s])) / 1000",
+          "expr": "sum(rate(leios_logmetrics_txgen_bytes_total{environment=\"leios\", service=\"tx-firehose\"}[$__rate_interval])) / 1000",
           "legendFormat": "submitted (firehose, measured)",
           "range": true,
           "refId": "A"
@@ -353,7 +353,7 @@
             "uid": "mimir"
           },
           "editorMode": "code",
-          "expr": "sum(rate(leios_logmetrics_txgen_submitted_total{environment=\"leios\", service=\"tx-centrifuge\"}[${window}s])) * 204 / 1000",
+          "expr": "sum(rate(leios_logmetrics_txgen_submitted_total{environment=\"leios\", service=\"tx-centrifuge\"}[$__rate_interval])) * 204 / 1000",
           "legendFormat": "submitted (centrifuge, est. 204 B/tx)",
           "range": true,
           "refId": "B"
@@ -364,7 +364,7 @@
             "uid": "mimir"
           },
           "editorMode": "code",
-          "expr": "rate(cardano_node_metrics_txSubmission_txsAccepted_int{job=\"integrations/cardano-node\", environment=\"leios\", instance=~\"$instance\"}[${window}s]) * scalar(sum(rate(leios_logmetrics_txgen_bytes_total{environment=\"leios\", service=\"tx-firehose\"}[${window}s])) / sum(rate(leios_logmetrics_txgen_submitted_total{environment=\"leios\", service=\"tx-firehose\"}[${window}s]))) / 1000",
+          "expr": "rate(cardano_node_metrics_txSubmission_txsAccepted_int{job=\"integrations/cardano-node\", environment=\"leios\", instance=~\"$instance\"}[$__rate_interval]) * scalar(sum(rate(leios_logmetrics_txgen_bytes_total{environment=\"leios\", service=\"tx-firehose\"}[$__rate_interval])) / sum(rate(leios_logmetrics_txgen_submitted_total{environment=\"leios\", service=\"tx-firehose\"}[$__rate_interval]))) / 1000",
           "legendFormat": "{{instance}} N2N ingest",
           "range": true,
           "refId": "C"
@@ -372,7 +372,7 @@
       ],
       "title": "Submission vs. ingest",
       "type": "timeseries",
-      "description": "What is being offered against what each node can actually take from its peers. A node keeping up sits on the submitted line; one that cannot sits below it, and the gap is the diffusion shortfall. The node the generators target reads zero here \u2014 it ingests over node-to-client, which does not go through tx-submission at all; watch its mempool one panel to the left. Ingest is a transaction count scaled by the mean on-wire size measured from the firehose, so it needs a firehose running to render."
+      "description": "What is being offered against what each node can actually take from its peers. A node keeping up sits on the submitted line; one that cannot sits below it, and the gap is the diffusion shortfall. The node the generators target reads zero here — it ingests over node-to-client, which does not go through tx-submission at all; watch its mempool one panel to the left. Ingest is a transaction count scaled by the mean on-wire size measured from the firehose, so it needs a firehose running to render."
     },
     {
       "datasource": {
@@ -874,7 +874,7 @@
             "uid": "mimir"
           },
           "editorMode": "builder",
-          "expr": "rate(cardano_node_metrics_cumulativeTxBytes_counter{job=\"integrations/cardano-node\", environment=\"leios\", instance=~\"$instance\"}[${window}s]) / 1000",
+          "expr": "rate(cardano_node_metrics_cumulativeTxBytes_counter{job=\"integrations/cardano-node\", environment=\"leios\", instance=~\"$instance\"}[$__rate_interval]) / 1000",
           "legendFormat": "{{instance}}",
           "range": true,
           "refId": "A"
@@ -1151,7 +1151,7 @@
         "type": "prometheus",
         "uid": "mimir"
       },
-      "description": "The same cache hit rate as the panel above, weighted by transaction rather than by validation. That one averages a ratio computed per validation, so every validation counts equally whatever its closure size; this one divides two counters, so every transaction counts equally.\n\nThey will not agree, and neither is wrong. A node validating many small cached closures and one large fresh one reads higher above. Weighting by validation answers how often a closure was cached; weighting by transaction answers what share of the work the cache spared. Which is the useful question is a call for whoever is tuning the cache.\n\nThis form is a Mimir query rather than a log scan, so it is roughly an order of magnitude cheaper and stays cheap as the fleet grows. What it cannot show is the per-validation spread: the 0 and 1 readings visible above are real, and that texture does not survive aggregation into counters.\n\nCounters come from leios_diffusion_process, so this panel is blank on any deployment without that module.",
+      "description": "Share of transactions reapplied from the cache across all EB validations. The panel above gives each validation equal weight. This panel gives each transaction equal weight.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1211,9 +1211,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 24
+        "y": 32
       },
-      "id": 7,
+      "id": 9,
       "options": {
         "legend": {
           "calcs": [
@@ -1238,7 +1238,7 @@
             "uid": "mimir"
           },
           "editorMode": "code",
-          "expr": "sum by (instance) (rate(leios_logmetrics_diffusion_eb_validation_reapplied_total{instance=~\"$instance\"}[${window}s])) / (sum by (instance) (rate(leios_logmetrics_diffusion_eb_validation_reapplied_total{instance=~\"$instance\"}[${window}s]) + rate(leios_logmetrics_diffusion_eb_validation_applied_total{instance=~\"$instance\"}[${window}s])) > 0)",
+          "expr": "sum by (instance) (rate(leios_logmetrics_diffusion_eb_validation_reapplied_total{instance=~\"$instance\"}[$__rate_interval])) / (sum by (instance) (rate(leios_logmetrics_diffusion_eb_validation_reapplied_total{instance=~\"$instance\"}[$__rate_interval]) + rate(leios_logmetrics_diffusion_eb_validation_applied_total{instance=~\"$instance\"}[$__rate_interval])) > 0)",
           "legendFormat": "{{instance}}",
           "range": true,
           "refId": "A"

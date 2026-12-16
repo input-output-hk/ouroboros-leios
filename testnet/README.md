@@ -97,6 +97,7 @@ Override defaults by setting environment variables before running. See
 | `HOST_ADDR`   | `0.0.0.0`                     | Bind address                           |
 | `METRICS_PORT`| `12798`                       | Prometheus scrape target               |
 | `XRAY`        | `1`                           | Set `0` to skip the observability stack|
+| `LEIOS_VOTE_OBSERVER` | `$XRAY` in `run.sh`, `0` in `run-node.sh` | Set `0` or `1` to override received-vote tracing |
 | `LOG_FILE`    | `${WORKING_DIR}/node.log`     | Combined log (consumed by `run-node.sh`)|
 
 Example:
@@ -114,20 +115,35 @@ The X-ray stack is on by default. Grafana is reachable at
 XRAY=0 ./run.sh
 ```
 
+The shared Leios dashboards use `instance="localhost"` for this relay.
+X-ray enables `Leios.VoteState.VoteAdded` at Debug for tally and seat
+queries. To skip this high-volume trace and keep the rest of X-ray, run
+
+```shell
+LEIOS_VOTE_OBSERVER=0 ./run.sh
+```
+
+For saved queries, select `service="cardano-node/leios-voting"` and
+`ns="Leios.VoteState.VoteAdded"`. Extract `rbHash`, `seat`, `weight` and
+`tally` from the log body. The accepted vote counter is
+`leios_logmetrics_leios_votes_acquired_total`. Native node metrics use
+`job="integrations/cardano-node"`. Plain launcher and crash output uses
+`service="process-compose"`.
+
 ## Trace events to watch
 
-The pinned `config.json` is meant for stake pool operators: it logs
-`Consensus.LeiosKernel` and `Consensus.LeiosPeer` at `Info`, and the
-per-message `LeiosFetch.Remote` and `LeiosNotify.Remote` traces only at
-`Notice`. Set these to `Debug` when debugging; the vote messages then
-dominate the log. Greppable highlights:
+The standalone launcher writes `config-standalone.json` in the working
+directory. It removes the Playground trace forwarder and sets the vote
+trace level without editing the pinned configuration.
 
-- `"kind":"LeiosBlockForged"` / `"kind":"LeiosBlockCertified"` — EB
-  production and certification (only emitted by block producers).
-- `"kind":"LeiosBlockAcquired"` / `"kind":"LeiosBlockTxsAcquired"` —
-  EB body / tx-closure arrived from a peer.
-- `"kind":"LeiosBlockServed"` / `"kind":"LeiosVoteTooLate"` — what this
-  node served a peer, and votes a peer sent too late.
+- `LeiosFetch.Client.BlockAcquired` and `LeiosFetch.Client.BlockTxsAcquired`
+  report body and transaction closure age in seconds.
+- `Leios.VoteState.Certified`, `QuorumMissed` and `AggregationFailed`
+  report certification outcomes.
+- `Leios.Voting.Voted` and `Leios.Voting.NotVoted` describe local producer
+  decisions. A standalone relay does not produce blocks.
+- The Call Trace dashboard requires a build that emits call events.
+  The stock W50 node does not emit them.
 
 ## Clean up
 
@@ -152,6 +168,11 @@ The topology points at a single bootstrap relay
 there via ledger peers once it's synced enough to know about them
 (`useLedgerAfterSlot` in `topology.json`).
 
+The December 2026 Musashi respin starts in Conway on December 3 and
+transitions to Dijkstra on-chain. A config that forces Dijkstra at epoch 0
+rejects the first Conway header at slot 41. Use a fresh `WORKING_DIR`
+when switching from the earlier genesis snapshot.
+
 To re-pin when the testnet rolls (or to try a staging URL):
 
 ```shell
@@ -159,8 +180,8 @@ To re-pin when the testnet rolls (or to try a staging URL):
 ./pin-config.sh https://other/env  # override base URL
 ```
 
-The script overwrites the local `config/` snapshot with the files at
-that base. Re-commit if you want others to pick up the change.
+The script downloads all files before replacing the pinned snapshot.
+Re-commit the snapshot to share the change.
 
 ## Notes
 

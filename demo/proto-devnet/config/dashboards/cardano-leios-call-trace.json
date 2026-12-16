@@ -533,8 +533,8 @@
         "showHeader": true,
         "sortBy": [
           {
-            "desc": false,
-            "displayName": "Time"
+            "desc": true,
+            "displayName": "duration"
           }
         ]
       },
@@ -561,6 +561,19 @@
             "delimiter": ",",
             "format": "json",
             "jsonPaths": [],
+            "source": "Line"
+          }
+        },
+        {
+          "id": "extractFields",
+          "options": {
+            "format": "json",
+            "jsonPaths": [
+              {
+                "alias": "call_id",
+                "path": "id"
+              }
+            ],
             "source": "Line"
           }
         },
@@ -604,6 +617,7 @@
               "argument": false,
               "argument_ebHash": true,
               "argument_ebSlot": true,
+              "child_id": true,
               "child_id 1": true,
               "child_id 2": true,
               "detected_level": true,
@@ -612,9 +626,9 @@
               "filename": true,
               "function": true,
               "host": true,
-              "id": false,
+              "id": true,
               "id 1": true,
-              "id 2": false,
+              "id 2": true,
               "id 3": true,
               "kind": true,
               "kind_extracted": true,
@@ -623,6 +637,7 @@
               "level": true,
               "name_extracted": true,
               "ns": true,
+              "parent_id": true,
               "parent_id 1": true,
               "parent_id 2": true,
               "process": true,
@@ -646,11 +661,10 @@
               "Time": 1,
               "allocations": 10,
               "argument": 6,
+              "call_id": 11,
               "child_id": 13,
               "duration": 9,
               "event": 4,
-              "id 1": 18,
-              "id 2": 11,
               "instance": 2,
               "kind": 17,
               "labelTypes": 16,
@@ -665,7 +679,7 @@
             "orderByMode": "manual",
             "renameByName": {
               "Time": "",
-              "id 2": "id",
+              "call_id": "id",
               "process": "host"
             }
           }
