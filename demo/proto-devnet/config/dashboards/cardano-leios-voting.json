@@ -289,7 +289,7 @@
       "id": 3,
       "type": "stat",
       "title": "Mean peak tally",
-      "description": "Mean across EBs of each EB peak tally. This is the honest headline next to the best-peak tile: the best EB can sit on the line while the typical one is well below it. For the full distribution rather than one number, use the margin table and sort it ascending on shortfall.",
+      "description": "Mean across EBs of each EB peak tally. This is the honest headline next to the best-peak tile: the best EB can sit on the line while the typical one is well below it. Sort the EB margin table by Quorum margin to see the full distribution.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -632,7 +632,7 @@
       "id": 11,
       "type": "table",
       "title": "Closest EBs to certification (top 10)",
-      "description": "The 10 EBs that came closest without certifying, newest first, so a time trend in the near-miss set is visible. Certified EBs are filtered out, so no bar can reach the top of its gauge: the gauge spans 0.60 to the 0.75 threshold, and a nearly full bar is a near miss while an empty one sat at or below 0.60. The tally only rises for a given EB, so its last vote is also the one that set the peak. The margin table has the full set including certified.",
+      "description": "Up to 10 EBs with the highest peak tallies below the selected quorum threshold, shown newest first. The gauge spans 0% to 75% so even low tallies are visible. The scale stays fixed if you change the threshold. The EB margin table includes all observed EBs.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -734,7 +734,7 @@
               },
               {
                 "id": "min",
-                "value": 0.6
+                "value": 0
               },
               {
                 "id": "max",
@@ -795,8 +795,8 @@
     {
       "id": 12,
       "type": "table",
-      "title": "EB margin table — peak tally and shortfall",
-      "description": "Sortable per-EB view, newest first. Shortfall is the threshold minus the peak; sort ascending on it to find the EBs that came closest, which are the ones a diffusion fix would rescue first. The tally only ever rises for a given EB, so the last vote is also the one that set the peak. Click an rbHash to drill into which seats voted on that EB and when. seats voted is how many committee seats voted on that EB as seen from the tally source node; over a wide enough range that query exceeds Loki 500-series limit and the column drops out of the table entirely rather than degrading.",
+      "title": "EB margin table — peak tally and quorum margin",
+      "description": "Quorum margin is the peak tally minus the selected threshold, in percentage points (pp). Green means the tally reached quorum. Red shows how far it fell short. Sort by Quorum margin to find the closest results on either side of zero. The last vote sets the peak. Click an rbHash to see which seats voted and when. The seat count comes from the selected node and can disappear if the query exceeds Loki’s series limit.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -819,14 +819,14 @@
           "expr": "max by (rbHash) (max_over_time({service=\"cardano-node/leios-voting\", ns=\"Leios.VoteState.VoteAdded\", instance=\"$tallyInstance\"} | json rbHash=\"rbHash\",tally=\"tally\" | rbHash =~ \"$rbHash\" | unwrap tally [$__range]))"
         },
         {
-          "refId": "shortfall",
+          "refId": "margin",
           "datasource": {
             "type": "loki",
             "uid": "loki"
           },
           "queryType": "instant",
           "format": "table",
-          "expr": "$threshold - max by (rbHash) (max_over_time({service=\"cardano-node/leios-voting\", ns=\"Leios.VoteState.VoteAdded\", instance=\"$tallyInstance\"} | json rbHash=\"rbHash\",tally=\"tally\" | rbHash =~ \"$rbHash\" | unwrap tally [$__range]))"
+          "expr": "(max by (rbHash) (max_over_time({service=\"cardano-node/leios-voting\", ns=\"Leios.VoteState.VoteAdded\", instance=\"$tallyInstance\"} | json rbHash=\"rbHash\",tally=\"tally\" | rbHash =~ \"$rbHash\" | unwrap tally [$__range])) - $threshold) * 100"
         },
         {
           "refId": "votes",
@@ -862,7 +862,7 @@
           "options": {
             "renameByName": {
               "Value #peak": "peak tally",
-              "Value #shortfall": "shortfall",
+              "Value #margin": "Quorum margin",
               "Value #votes": "seats voted",
               "Value #lastSeen": "last vote at"
             },
@@ -876,7 +876,7 @@
             "indexByName": {
               "Value #lastSeen": 0,
               "Value #peak": 1,
-              "Value #shortfall": 2,
+              "Value #margin": 2,
               "Value #votes": 3,
               "rbHash": 4
             }
@@ -949,16 +949,42 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "shortfall"
+              "options": "Quorum margin"
             },
             "properties": [
               {
                 "id": "unit",
-                "value": "percentunit"
+                "value": "suffix: pp"
               },
               {
                 "id": "decimals",
                 "value": 4
+              },
+              {
+                "id": "custom.width",
+                "value": 150
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 0
+                    }
+                  ]
+                }
               }
             ]
           },
@@ -1994,7 +2020,7 @@
           "options": {
             "excludeByName": {
               "rbHash": true,
-              "shortfall": true,
+              "Quorum margin": true,
               "seats voted": true
             },
             "indexByName": {
