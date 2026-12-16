@@ -343,13 +343,13 @@
       "targets": [
         {
           "datasource": { "type": "loki", "uid": "loki" },
-          "expr": "sum(rate({service=\"cardano-node\", ns=\"LeiosFetch.Server.BlockServed\", instance=~\"$instance\"}[$__rate_interval]))",
+          "expr": "sum(rate({service=\"cardano-node\", ns=\"LeiosFetch.Server.BlockServed\", instance=~\"$instance\"}[$__auto]))",
           "legendFormat": "bodies",
           "refId": "A"
         },
         {
           "datasource": { "type": "loki", "uid": "loki" },
-          "expr": "sum(rate({service=\"cardano-node\", ns=\"LeiosFetch.Server.TxsServed\", instance=~\"$instance\"}[$__rate_interval]))",
+          "expr": "sum(rate({service=\"cardano-node\", ns=\"LeiosFetch.Server.TxsServed\", instance=~\"$instance\"}[$__auto]))",
           "legendFormat": "transaction batches",
           "refId": "B"
         }
