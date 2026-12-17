@@ -5,6 +5,25 @@ We are using the ouroboros-leios repository to cut releases on preliminary versi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 As a minor extension, we may also keep `UNRELEASED` changes on top of it.
 
+## rc-2026w51 - 2026-12-17
+
+Release built from all `main`, `master` and `release-node-11.3` branches with only the three experimental features on top (egress scheduler, fetch policy, adaptive endorsements) experimental Leios features on top.
+
+> [!IMPORTANT]
+>
+> **Requires respin:** This node cannot read the current `musashi` chain, which holds indefinite-length byte strings that 11.3 rejects [ledger#6326](https://github.com/IntersectMBO/cardano-ledger/pull/6326). Wait for the respin of `musashi` scheduled for 2026-12-18, then delete your local state, including `leios.vol.db` and `leios.imm.db`, and sync from genesis with the new network config from https://book.play.dev.cardano.org/adv-musashi.html (also in [testnet/config](testnet/config)).
+
+- Built on the `cardano-node` 11.3 release branch [node#6805](https://github.com/IntersectMBO/cardano-node/pull/6805)
+- The fetch policy fetches certified endorser blocks first, oldest first [#2594](https://github.com/IntersectMBO/ouroboros-consensus/pull/2594), [#2513](https://github.com/IntersectMBO/ouroboros-consensus/pull/2513)
+  - It runs on the reworked progress driver [network#5477](https://github.com/IntersectMBO/ouroboros-network/pull/5477)
+- A peer may queue at most 1 MB of LeiosFetch requests [#2593](https://github.com/IntersectMBO/ouroboros-consensus/pull/2593)
+- LeiosNotify sends the votes that follow in its log in one message [#2596](https://github.com/IntersectMBO/ouroboros-consensus/pull/2596), and forgets a peer's votes sooner [#2590](https://github.com/IntersectMBO/ouroboros-consensus/pull/2590)
+- The ledger checks each transaction of an endorser block against the hash and size the block references [ledger#6341](https://github.com/IntersectMBO/cardano-ledger/pull/6341)
+- Configurable `TxSubmissionMaxUnacknowledgedTxIds` and `TxSubmissionMaxTxIdsToRequest`, `10` by default, set the tx-submission window with `TxSubmissionLogicV2` [node#6810](https://github.com/IntersectMBO/cardano-node/pull/6810), [#2600](https://github.com/IntersectMBO/ouroboros-consensus/pull/2600)
+- Fixed adaptive endorsements tracing as `Leios.AdaptiveEndorsements`, with the `leiosAdaptiveEbCapacityScale` metric [#2569](https://github.com/IntersectMBO/ouroboros-consensus/pull/2569)
+- `cardano-cli query pool-state` shows a pool's BLS key as `key` and `registeredIn` [ledger#6366](https://github.com/IntersectMBO/cardano-ledger/pull/6366)
+- A mempool monitoring client sees now whether a Dijkstra transaction is phase-2 valid [#2578](https://github.com/IntersectMBO/ouroboros-consensus/pull/2578)
+
 ## rc-2026w50 - 2026-12-14
 
 A bit later than expected, and built from the `leios-main-compat` branch of each repository: Main-based build that resembles very closely what `cardano-node` 11.3 will become, but with [ledger#6326](https://github.com/IntersectMBO/cardano-ledger/pull/6326) reverted, so that the node can still read the current `musashi` chain. This release adds the experimental new fetching policy for endorser blocks and migrates the Leios trace namespaces to what 11.3 will have.
