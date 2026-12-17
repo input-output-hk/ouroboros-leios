@@ -18,6 +18,19 @@ The EB certification rate is the share of announced endorser blocks that were ce
 
 :::
 
+### `w48` and a larger parameter set
+
+Two runs of the Leios node build [`w48`](https://github.com/input-output-hk/ouroboros-leios/releases/tag/rc-2026w48) with 374 B transactions (two inputs, two outputs) on 51 nodes: the 100 kB / 1 MB parameter set again, and a new 308 kB / 2 MB set with three times the reference cap and twice the closure cap. Both runs certified endorser blocks at the expected rate, and the larger set left the ranking-block chain as steady as the smaller one, at 6.4 height battles per 1,000 chain blocks in each.
+
+At 100 kB / 1 MB, `w48` halves the propagation times of `w45` with the voting fix. An endorser block reaches a peer 543 ms after its announcement at the median, down from 1.10 s, and the last peer holds its transactions 1.86 s after the slot starts, down from 3.44 s. Every closure arrived inside the 7 s voting window, against 70 late ones in the earlier run.
+
+At 308 kB / 2 MB, the closure cap binds: the fullest endorser blocks carry 99.2% of their 2 MB and the median one 80.0%. In 70.6% of forgings the slot began while the forge was still preparing its transactions, so on this build the forge's preparation time sets how full an endorser block gets. Propagation stays well inside the voting window: the last peer holds an endorser block's transactions 2.25 s after the slot starts at the median, and 17 of 159,350 closures arrived after the 7 s deadline.
+
+| Build | Parameter set (reference cap / closure cap) | Transactions | Run | EB certification rate / expected certification rate | Report |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| `w48` | 308 kB / 2 MB | 374 B, 2 inputs 2 outputs | 2026-12-02 | 🟢 51.2% / 48.8% | [open](pathname:///benchmarks/leios-308k2m-374B-2026-12-02.html) |
+| `w48` | 100 kB / 1 MB | 374 B, 2 inputs 2 outputs | 2026-12-01 | 🟢 50.6% / 48.8% | [open](pathname:///benchmarks/leios-100k1m-374B-2026-12-01.html) |
+
 ### `w45` and the voting fix
 
 Two runs of the 100 kB / 1 MB parameter set with 374 B transactions (two inputs, two outputs) on 51 nodes: the Leios node build `w45` as released, and `w45` with the voting fix that keeps the input table of an endorser block's transactions outside the ledger state ([ouroboros-consensus #2498](https://github.com/IntersectMBO/ouroboros-consensus/pull/2498)). With the fix, 49.0% of announced endorser blocks were certified, up from 26.0%, and the voters that declined an endorser block as too late fell from 56,472 to 104.
