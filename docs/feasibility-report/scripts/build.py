@@ -12,7 +12,12 @@ Every pipe table gets column widths in proportion to its longest cells.
 The outputs are BASENAME.html and BASENAME.pdf, by default
 feasibility-report next to README.md.
 """
-import argparse, datetime as dt, os, re, subprocess, sys
+import argparse
+import datetime as dt
+import os
+import re
+import subprocess
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
@@ -38,7 +43,7 @@ def split_front_matter(text):
     meta = m.group(1)
     title = re.search(r'^title:\s*"(.*)"', meta, re.M).group(1)
     authors = re.findall(r"^\s+- (.*)", meta, re.M)
-    return m.group(0), title, authors, text[m.end():].strip()
+    return m.group(0), title, authors, text[m.end() :].strip()
 
 
 def pdf_headings(body):
@@ -65,14 +70,23 @@ def pdf_tables(md):
 
     def flush():
         if len(table) >= 2 and re.match(r"^\|[\s:|-]+\|$", table[1]):
-            cells = [[c.strip() for c in row.strip().strip("|").split("|")] for row in table]
+            cells = [
+                [c.strip() for c in row.strip().strip("|").split("|")] for row in table
+            ]
             ncol = len(cells[1])
-            longest = [max(len(r[i]) for r in cells if len(r) > i and r is not cells[1]) or 1 for i in range(ncol)]
+            longest = [
+                max(len(r[i]) for r in cells if len(r) > i and r is not cells[1]) or 1
+                for i in range(ncol)
+            ]
             total = sum(longest)
             seps = []
             for i, c in enumerate(cells[1]):
                 n = max(3, round(60 * longest[i] / total))
-                seps.append(("-" * n + ":") if c.endswith(":") and not c.startswith(":") else "-" * (n + 1))
+                seps.append(
+                    ("-" * n + ":")
+                    if c.endswith(":") and not c.startswith(":")
+                    else "-" * (n + 1)
+                )
             table[1] = "|" + "|".join(seps) + "|"
         out.extend(table)
         table.clear()
@@ -88,49 +102,113 @@ def pdf_tables(md):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--html", action="store_true", help="write the self-contained preview page")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--html", action="store_true", help="write the self-contained preview page"
+    )
     ap.add_argument("--pdf", action="store_true", help="write the PDF with Pandoc")
-    ap.add_argument("--pdf-engine", choices=("tectonic", "xelatex"), default="tectonic",
-                    help="PDF engine (default: tectonic)")
-    ap.add_argument("--out", default=os.path.join(ROOT, "feasibility-report"), help="output basename (default: feasibility-report next to README.md)")
+    ap.add_argument(
+        "--pdf-engine",
+        choices=("tectonic", "xelatex"),
+        default="tectonic",
+        help="PDF engine (default: tectonic)",
+    )
+    ap.add_argument(
+        "--out",
+        default=os.path.join(ROOT, "feasibility-report"),
+        help="output basename (default: feasibility-report next to README.md)",
+    )
     a = ap.parse_args()
     with open(README) as fh:
         text = fh.read()
     front, title, authors, body = split_front_matter(text)
     try:
-        commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
-        status = subprocess.run(["git", "-C", ROOT, "status", "--porcelain"], capture_output=True, text=True, check=True).stdout.splitlines()
-        dirty = any(l.strip() for l in status)
+        commit = subprocess.run(
+            ["git", "-C", ROOT, "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        status = subprocess.run(
+            ["git", "-C", ROOT, "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()
+        dirty = any(ln.strip() for ln in status)
     except Exception:
         commit, dirty = "unknown", False
-    stamp = "%s, commit %s%s" % (dt.date.today().isoformat(), commit, ", uncommitted changes" if dirty else "")
-    print("README.md: %d words, %d headings" % (len(body.split()), len(re.findall(r"^#", body, re.M))))
+    stamp = "%s, commit %s%s" % (
+        dt.date.today().isoformat(),
+        commit,
+        ", uncommitted changes" if dirty else "",
+    )
+    print(
+        "README.md: %d words, %d headings"
+        % (len(body.split()), len(re.findall(r"^#", body, re.M)))
+    )
     if a.html:
-        md = "\n\n".join(["# " + title, ", ".join(re.sub(r" <.*>", "", x) for x in authors), body])
-        page = HTML.replace("%%TITLE%%", title).replace("%%STAMP%%", stamp) \
-                   .replace("%%MARKDOWN%%", md.replace("</script", "<\\/script"))
+        md = "\n\n".join(
+            ["# " + title, ", ".join(re.sub(r" <.*>", "", x) for x in authors), body]
+        )
+        page = (
+            HTML.replace("%%TITLE%%", title)
+            .replace("%%STAMP%%", stamp)
+            .replace("%%MARKDOWN%%", md.replace("</script", "<\\/script"))
+        )
         html_out = a.out + ".html"
         with open(html_out, "w") as fh:
             fh.write(page)
         print("wrote %s (%d kB)" % (html_out, len(page) // 1000))
     if a.pdf:
-        body_pdf = re.sub(r"\A(>.*\n)+\n*", "", body)  # the repository note at the top of README.md is not part of the document
-        body_pdf = body_pdf.replace("<!-- pagebreak -->", "\\clearpage")  # a page break asked for in the source, invisible elsewhere
-        pdf_body = re.sub(r"(\d) %", "\\1\u00a0%", pdf_tables(pdf_headings(body_pdf)))  # a percent sign stays with its number
+        body_pdf = re.sub(
+            r"\A(>.*\n)+\n*", "", body
+        )  # the repository note at the top of README.md is not part of the document
+        body_pdf = body_pdf.replace(
+            "<!-- pagebreak -->", "\\clearpage"
+        )  # a page break asked for in the source, invisible elsewhere
+        pdf_body = re.sub(
+            r"(\d) %", "\\1\u00a0%", pdf_tables(pdf_headings(body_pdf))
+        )  # a percent sign stays with its number
         # the text font has no Greek and no Unicode minus: the symbols are set as math, the minus as a hyphen
-        pdf_body = pdf_body.replace("τ", "$\\tau$").replace("Δ", "$\\Delta$").replace("−", "-")
+        pdf_body = (
+            pdf_body.replace("τ", "$\\tau$").replace("Δ", "$\\Delta$").replace("−", "-")
+        )
         pdf_src, pdf_out = a.out + ".pdf.md", a.out + ".pdf"
         with open(pdf_src, "w") as fh:
             fh.write(front + "\n" + pdf_body + "\n")
-        cmd = ["pandoc", pdf_src, "--pdf-engine=" + a.pdf_engine, "--from=markdown", "--to=pdf",
-               "--metadata-file", METADATA, "--metadata", "date=Build of " + stamp, "--output", pdf_out]
+        cmd = [
+            "pandoc",
+            pdf_src,
+            "--pdf-engine=" + a.pdf_engine,
+            "--from=markdown",
+            "--to=pdf",
+            "--metadata-file",
+            METADATA,
+            "--metadata",
+            "date=Build of " + stamp,
+            "--output",
+            pdf_out,
+        ]
         res = subprocess.run(cmd, capture_output=True, text=True)
         os.remove(pdf_src)
         if res.returncode != 0:
             sys.exit("pandoc failed:\n" + res.stderr[-3000:])
-        warn = [l for l in res.stderr.splitlines() if "Overfull" in l or "Missing character" in l]
-        print("wrote %s (%d kB%s)" % (pdf_out, os.path.getsize(pdf_out) // 1000, ", %d TeX warnings" % len(warn) if warn else ""))
+        warn = [
+            ln
+            for ln in res.stderr.splitlines()
+            if "Overfull" in ln or "Missing character" in ln
+        ]
+        print(
+            "wrote %s (%d kB%s)"
+            % (
+                pdf_out,
+                os.path.getsize(pdf_out) // 1000,
+                ", %d TeX warnings" % len(warn) if warn else "",
+            )
+        )
 
 
 # The self-contained preview page: the report's Markdown is embedded and rendered in the browser (marked, pinned),

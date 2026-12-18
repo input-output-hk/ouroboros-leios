@@ -28,7 +28,9 @@ UA = "leios-analysis/0.1"
 def get(url, tries=3):
     for i in range(tries):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+            req = urllib.request.Request(
+                url, headers={"User-Agent": UA, "Accept": "application/json"}
+            )
             with urllib.request.urlopen(req, timeout=90) as r:
                 return json.load(r)
         except Exception as e:  # noqa: BLE001
@@ -53,8 +55,15 @@ def fetch_epoch(epoch, force=False):
         return
     rows, off = [], 0
     while True:
-        q = urllib.parse.urlencode({"epoch_no": f"eq.{epoch}", "select": "block_height,block_time,epoch_no,epoch_slot,block_size,tx_count,pool",
-                                    "order": "block_height.asc", "limit": 1000, "offset": off})
+        q = urllib.parse.urlencode(
+            {
+                "epoch_no": f"eq.{epoch}",
+                "select": "block_height,block_time,epoch_no,epoch_slot,block_size,tx_count,pool",
+                "order": "block_height.asc",
+                "limit": 1000,
+                "offset": off,
+            }
+        )
         r = get(f"{K}/blocks?{q}")
         if not isinstance(r, list):
             sys.exit(f"blocks {epoch} offset {off}: unexpected response {str(r)[:200]}")

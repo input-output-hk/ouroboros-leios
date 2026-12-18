@@ -13,7 +13,13 @@ T0, T1    the period, UTC 'YYYY-MM-DDTHH:MM:SS'
 Writes agent,upstream; diffusion_bins.py reads it next to diffusion.csv and
 uses it for the hosts whose own records carry no peer.
 """
-import csv, datetime as dt, glob, json, os, subprocess, sys
+import csv
+import datetime as dt
+import glob
+import json
+import os
+import subprocess
+import sys
 
 
 def records(path):
@@ -29,8 +35,12 @@ def records(path):
 
 def main():
     d, t0, t1 = sys.argv[1], sys.argv[2], sys.argv[3]
-    ts0 = int(dt.datetime.fromisoformat(t0).replace(tzinfo=dt.timezone.utc).timestamp() * 1e9)
-    ts1 = int(dt.datetime.fromisoformat(t1).replace(tzinfo=dt.timezone.utc).timestamp() * 1e9)
+    ts0 = int(
+        dt.datetime.fromisoformat(t0).replace(tzinfo=dt.timezone.utc).timestamp() * 1e9
+    )
+    ts1 = int(
+        dt.datetime.fromisoformat(t1).replace(tzinfo=dt.timezone.utc).timestamp() * 1e9
+    )
     w = csv.writer(sys.stdout)
     w.writerow(["agent", "upstream"])
     for path in sorted(glob.glob(os.path.join(d, "*_peers.jsonl*"))):
