@@ -1,5 +1,6 @@
 ---
-sidebar_label: Red Team assessment (November 2026)
+sidebar_label: November 2026
+slug: /development/red-team-november-assessment
 format: md
 ---
 

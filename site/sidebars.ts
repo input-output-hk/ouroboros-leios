@@ -32,7 +32,15 @@ const sidebars: SidebarsConfig = {
         "development/benchmark-reports",
         "development/cost-estimator",
         "development/feasibility-report",
-        "development/red-team-november-assessment",
+        {
+          type: "category",
+          label: "Red Team assessments",
+          link: { type: "doc", id: "development/red-team/index" },
+          items: [
+            "development/red-team/december-2026",
+            "development/red-team/november-2026",
+          ],
+        },
       ],
     },
     {
