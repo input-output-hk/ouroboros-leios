@@ -24,29 +24,55 @@ ticker), validation_nodes.csv, tally_quorum_nodes.csv (agent), voters.csv
 forge_path.md. The Markdown views of the diffusion files are not
 published.
 """
-import argparse, csv, os, re
+import argparse
+import csv
+import os
+import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FILES = {"diffusion.csv": ("agent", "pool", "ticker"), "diffusion-body.csv": ("agent", "pool", "ticker"),
-         "validation_nodes.csv": ("agent",), "tally_quorum_nodes.csv": ("agent",), "voters.csv": ("pool_id", "ticker"),
-         "upstream_hosts.csv": ("agent",)}
+FILES = {
+    "diffusion.csv": ("agent", "pool", "ticker"),
+    "diffusion-body.csv": ("agent", "pool", "ticker"),
+    "validation_nodes.csv": ("agent",),
+    "tally_quorum_nodes.csv": ("agent",),
+    "voters.csv": ("pool_id", "ticker"),
+    "upstream_hosts.csv": ("agent",),
+}
 TEXT_FILES = ("forge_path.md",)
 HOST_TICKER = re.compile(r"^(IOG|PIR)\d+$")
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("windows", nargs="+", metavar="WINDOW")
-    ap.add_argument("--out", required=True, help="the public copy's folder (outputs/ and data/ under it)")
-    ap.add_argument("--outputs", default=os.path.normpath(os.path.join(HERE, "..", "outputs")))
-    ap.add_argument("--map", required=True, help="the mapping file (kind, name, number), kept outside the repository")
-    ap.add_argument("--hosts", default=os.path.normpath(os.path.join(HERE, "..", "data", "hosts.csv")))
+    ap.add_argument(
+        "--out",
+        required=True,
+        help="the public copy's folder (outputs/ and data/ under it)",
+    )
+    ap.add_argument(
+        "--outputs", default=os.path.normpath(os.path.join(HERE, "..", "outputs"))
+    )
+    ap.add_argument(
+        "--map",
+        required=True,
+        help="the mapping file (kind, name, number), kept outside the repository",
+    )
+    ap.add_argument(
+        "--hosts",
+        default=os.path.normpath(os.path.join(HERE, "..", "data", "hosts.csv")),
+    )
     a = ap.parse_args()
     mapping = {}
     if os.path.exists(a.map):
         for r in csv.DictReader(open(a.map, newline="")):
             mapping[(r["kind"], r["name"])] = r["number"]
-    nxt = {k: 1 + max([int(n[1:]) for (kk, _), n in mapping.items() if kk == k] or [0]) for k in ("agent", "pool")}
+    nxt = {
+        k: 1 + max([int(n[1:]) for (kk, _), n in mapping.items() if kk == k] or [0])
+        for k in ("agent", "pool")
+    }
 
     def num(kind, name):
         if name == "":
@@ -57,7 +83,11 @@ def main():
         return mapping[(kind, name)]
 
     # the hosts table: hostnames numbered, labels kept
-    hosts = list(csv.DictReader(open(a.hosts, newline=""))) if os.path.exists(a.hosts) else []
+    hosts = (
+        list(csv.DictReader(open(a.hosts, newline="")))
+        if os.path.exists(a.hosts)
+        else []
+    )
     hostnames = [h["agent"] for h in hosts]
     for h in hosts:
         h["agent"] = num("agent", h["agent"])
@@ -110,10 +140,20 @@ def main():
     with open(a.map, "w", newline="") as f:
         wr = csv.writer(f)
         wr.writerow(["kind", "name", "number"])
-        for (kind, name), n in sorted(mapping.items(), key=lambda kv: (kv[0][0], int(kv[1][1:]))):
+        for (kind, name), n in sorted(
+            mapping.items(), key=lambda kv: (kv[0][0], int(kv[1][1:]))
+        ):
             wr.writerow([kind, name, n])
-    print("wrote %d files under %s; mapping of %d agents and %d pools in %s" % (
-        written, a.out, sum(1 for k, _ in mapping if k == "agent"), sum(1 for k, _ in mapping if k == "pool"), a.map))
+    print(
+        "wrote %d files under %s; mapping of %d agents and %d pools in %s"
+        % (
+            written,
+            a.out,
+            sum(1 for k, _ in mapping if k == "agent"),
+            sum(1 for k, _ in mapping if k == "pool"),
+            a.map,
+        )
+    )
 
 
 if __name__ == "__main__":

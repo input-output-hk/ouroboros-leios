@@ -48,7 +48,10 @@ EBs with a quorum) of the age at which the node's own tally reached 0.75;
 the vote rate the p25 node's share of eligible EBs voted; the last row the
 certified share of the eligible EBs whose quorum some reporting node saw.
 """
-import argparse, csv, os, statistics as st, sys
+import argparse
+import csv
+import os
+import sys
 
 WINDOWS = {
     "f1-high": dict(label="testnet 40 kB / 260 kB, 257 B"),
@@ -59,17 +62,28 @@ WINDOWS = {
     "cluster-40k260k": dict(label="cluster 40 kB / 260 kB, 200 B", cluster=True),
     "cluster-100k1m": dict(label="cluster 100 kB / 1 MB, 200 B", cluster=True),
     "cluster-100k1m-374": dict(label="cluster 100 kB / 1 MB, 374 B", cluster=True),
-    "cluster-100k1m-374-patched": dict(label="cluster 100 kB / 1 MB, 374 B, changed build", cluster=True),
+    "cluster-100k1m-374-patched": dict(
+        label="cluster 100 kB / 1 MB, 374 B, changed build", cluster=True
+    ),
 }
-OUTPUTS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "outputs"))
-ROWS = ["body arrival: p90; weight under 3 s",
-        "closure arrival: p90; weight under 3 s / 7 s",
-        "applied share",
-        "validation: p90",
-        "vote rate on eligible EBs, p25 node",
-        "tally reaches the quorum: p90",
-        "quorums that became certificates"]
-BINS = [(0, 2000, "under 2,000 txs"), (2000, 4000, "2,000-4,000"), (4000, 6000, "4,000-6,000"), (6000, 1e12, "6,000 and up")]
+OUTPUTS = os.path.normpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "outputs")
+)
+ROWS = [
+    "body arrival: p90; weight under 3 s",
+    "closure arrival: p90; weight under 3 s / 7 s",
+    "applied share",
+    "validation: p90",
+    "vote rate on eligible EBs, p25 node",
+    "tally reaches the quorum: p90",
+    "quorums that became certificates",
+]
+BINS = [
+    (0, 2000, "under 2,000 txs"),
+    (2000, 4000, "2,000-4,000"),
+    (4000, 6000, "4,000-6,000"),
+    (6000, 1e12, "6,000 and up"),
+]
 
 
 def read(path):
@@ -118,18 +132,30 @@ def diffusion_row(rows, befores, weights, total):
         return "n/a"
     p90 = [float(r["p90"]) for r in rows]
     pools = [r["pool"] for r in rows]
-    wt = " / ".join("%.2f" % (sum(weights.get(pl, 0.0) for p, pl in zip(p90, pools) if p < b) / total) for b in befores)
+    wt = " / ".join(
+        "%.2f"
+        % (sum(weights.get(pl, 0.0) for p, pl in zip(p90, pools) if p < b) / total)
+        for b in befores
+    )
     return "%.2f s; %s" % (q(p90, 0.75), wt)
 
 
 def column(outputs, name, archive_only):
     w = WINDOWS[name]
-    d = os.path.join(outputs, name, "archive-only") if archive_only and not w.get("cluster") else os.path.join(outputs, name)
+    d = (
+        os.path.join(outputs, name, "archive-only")
+        if archive_only and not w.get("cluster")
+        else os.path.join(outputs, name)
+    )
     folder = d  # `d` is reused below for the windows' dicts
     val = read(os.path.join(d, "validation_nodes.csv"))
     tn = read(os.path.join(d, "tally_quorum_nodes.csv"))
     te = read(os.path.join(d, "tally_quorum_ebs.csv"))
-    fleet = read(os.path.join(d, "closure_fleet_per_eb.csv")) if not w.get("cluster") else None
+    fleet = (
+        read(os.path.join(d, "closure_fleet_per_eb.csv"))
+        if not w.get("cluster")
+        else None
+    )
     voters = read(os.path.join(d, "voters.csv")) if not w.get("cluster") else None
     clo = read(os.path.join(d, "diffusion.csv"))
     body = read(os.path.join(d, "diffusion-body.csv"))
@@ -139,14 +165,21 @@ def column(outputs, name, archive_only):
     if clo is not None:
         out[ROWS[1]] = diffusion_row(clo, [3, 7], weights, total)
         votes = [float(r["vote_pct"]) for r in clo if r["vote_pct"] not in ("", None)]
-        out[ROWS[4]] = pct(q(votes, 0.25), 100.0) if votes else "n/a"  # the unfavourable quartile: the node voting least
+        out[ROWS[4]] = (
+            pct(q(votes, 0.25), 100.0) if votes else "n/a"
+        )  # the unfavourable quartile: the node voting least
     else:
         out[ROWS[1]] = out[ROWS[4]] = "n/a"
     if val is not None:
         # per node (100+ records): the p90 of the duration and the applied share, from the instrument's per-node summary
         nodes = [r for r in val if int(r["records"]) >= 100]
         p90 = [float(r["p90"]) for r in nodes]
-        applied = [100.0 * float(r["applied"]) / max(1.0, float(r["applied"]) + float(r["reapplied"])) for r in nodes]
+        applied = [
+            100.0
+            * float(r["applied"])
+            / max(1.0, float(r["applied"]) + float(r["reapplied"]))
+            for r in nodes
+        ]
         out[ROWS[2]] = "%.0f %%" % q(applied, 0.75)
         out[ROWS[3]] = "%.2f s" % q(p90, 0.75)
     else:
@@ -159,7 +192,11 @@ def column(outputs, name, archive_only):
     if te is not None:
         qs = [r for r in te if r["quorum_somewhere"] == "true"]
         cert = sum(r["certified"] == "1" for r in qs)
-        out[ROWS[6]] = "%s, %s of %s quorums seen" % (pct(cert, len(qs)), format(cert, ","), format(len(qs), ","))
+        out[ROWS[6]] = "%s, %s of %s quorums seen" % (
+            pct(cert, len(qs)),
+            format(cert, ","),
+            format(len(qs), ","),
+        )
     else:
         out[ROWS[6]] = "n/a"
     # caption: reporting nodes and pools (closure table), committee pools and reporting weight per window (voters)
@@ -167,7 +204,10 @@ def column(outputs, name, archive_only):
     if clo is not None and w.get("cluster"):
         cap.append("all %d nodes observed, equal weight" % len(clo))
     elif clo is not None:
-        cap.append("%d reporting nodes from %d pools" % (len(clo), len({r["pool"] for r in clo})))
+        cap.append(
+            "%d reporting nodes from %d pools"
+            % (len(clo), len({r["pool"] for r in clo}))
+        )
     if voters is not None:
         # a window that straddles an epoch holds two committees (weights sum to 2): the reporting share is of the window's total
         wins = {}
@@ -179,8 +219,18 @@ def column(outputs, name, archive_only):
                 d["w"] += float(r["weight"])
         sizes = sorted(len(d["pools"]) for d in wins.values())
         ws = sorted(d["w"] / d["tot"] for d in wins.values() if d["tot"])
-        rng = lambda xs, f: f % xs[0] if f % xs[0] == f % xs[-1] else (f % xs[0]) + "-" + (f % xs[-1])
-        cap.append("committee of %s pools per window, reporting weight %s" % (rng(sizes, "%d"), rng(ws, "%.2f")))
+
+        def rng(xs, f):
+            return (
+                f % xs[0]
+                if f % xs[0] == f % xs[-1]
+                else (f % xs[0]) + "-" + (f % xs[-1])
+            )
+
+        cap.append(
+            "committee of %s pools per window, reporting weight %s"
+            % (rng(sizes, "%d"), rng(ws, "%.2f"))
+        )
     sub = None
     if fleet is not None:
         # the per-EB sub-table (Tables 4.7 and 4.9): per bin, the median over EBs of the committee weight that
@@ -195,14 +245,31 @@ def column(outputs, name, archive_only):
             if not rs:
                 continue
             cert = [r for r in rs if r["certified"] in ("1", "true")]
-            kb = [float(r["closure"]) for r in cert] if cert and "closure" in rs[0] else []
-            kbq = " / ".join(format(round(q(kb, p) / 1e3), ",") for p in (0.25, 0.5, 0.75)) if kb else "n/a"
+            kb = (
+                [float(r["closure"]) for r in cert]
+                if cert and "closure" in rs[0]
+                else []
+            )
+            kbq = (
+                " / ".join(
+                    format(round(q(kb, p) / 1e3), ",") for p in (0.25, 0.5, 0.75)
+                )
+                if kb
+                else "n/a"
+            )
             if "w_by7" in rs[0]:
-                arrival = "%.2f / %.2f" % (q([float(r["w_by3"]) for r in rs], 0.5), q([float(r["w_by7"]) for r in rs], 0.5))
+                arrival = "%.2f / %.2f" % (
+                    q([float(r["w_by3"]) for r in rs], 0.5),
+                    q([float(r["w_by7"]) for r in rs], 0.5),
+                )
             else:
                 arrival = "n/a"  # outputs written before the weights were recorded (the archive-only copies)
             voted = ("%.2f" % float(w_voted[i])) if w_voted.get(i) else "n/a"
-            row = [lab, len(rs), pct(len(cert), len(rs))] + ([] if w.get("sizes_elsewhere") else [kbq]) + [arrival, voted]
+            row = (
+                [lab, len(rs), pct(len(cert), len(rs))]
+                + ([] if w.get("sizes_elsewhere") else [kbq])
+                + [arrival, voted]
+            )
             sub.append(tuple(row))
         sub = (sub, "no sizes" if w.get("sizes_elsewhere") else "sizes")
     return w["label"], out, "; ".join(cap), sub
@@ -215,18 +282,32 @@ def classes(outputs, name):
     d = os.path.join(outputs, name)
     fleet = read(os.path.join(d, "closure_fleet_per_eb.csv"))
     print("The 6,000-and-up class split at S_EB, %s:\n" % name)
-    print("| EB size | EBs | certified | closure never at 90 % of nodes | nodes that received the EB (p50) | received its body (p50) | completed its closure (p50) |")
+    print(
+        "| EB size | EBs | certified | closure never at 90 % of nodes | nodes that received the EB (p50) | received its body (p50) | completed its closure (p50) |"
+    )
     print("|---|---|---|---|---|---|---|")
     if fleet is None or "nodes_body" not in fleet[0]:
         print("| n/a | | | | | | |")
     else:
-        for lo, hi, lab in [(6000, 8550, "6,000 to 8,549 references"), (8550, 1e12, "at S_EB, 8,550 references and up")]:
+        for lo, hi, lab in [
+            (6000, 8550, "6,000 to 8,549 references"),
+            (8550, 1e12, "at S_EB, 8,550 references and up"),
+        ]:
             rs = [r for r in fleet if lo <= float(r["txs"]) < hi]
             if not rs:
                 continue
-            print("| %s | %d | %d | %d | %.0f | %.0f | %.0f |" % (
-                lab, len(rs), sum(r["certified"] in ("1", "true") for r in rs), sum(float(r["t90"]) >= 1e8 for r in rs),
-                q([float(r["nodes"]) for r in rs], 0.5), q([float(r["nodes_body"]) for r in rs], 0.5), q([float(r["nodes_closure"]) for r in rs], 0.5)))
+            print(
+                "| %s | %d | %d | %d | %.0f | %.0f | %.0f |"
+                % (
+                    lab,
+                    len(rs),
+                    sum(r["certified"] in ("1", "true") for r in rs),
+                    sum(float(r["t90"]) >= 1e8 for r in rs),
+                    q([float(r["nodes"]) for r in rs], 0.5),
+                    q([float(r["nodes_body"]) for r in rs], 0.5),
+                    q([float(r["nodes_closure"]) for r in rs], 0.5),
+                )
+            )
     print("\nValidation by EB size class, %s:\n" % name)
     path = os.path.join(d, "validation_classes.md")
     print(open(path).read().rstrip() if os.path.exists(path) else "n/a")
@@ -235,32 +316,63 @@ def classes(outputs, name):
 
 def voters(outputs, names):
     """The two voter-stage tables of 8.1 from each set's voter_stages.csv, the sets as row groups."""
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "instruments"))
-    import voter_stages as vs
-    sets = [(WINDOWS[n]["label"], read(os.path.join(outputs, n, "voter_stages.csv")) or []) for n in names]
+    sys.path.insert(
+        0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "instruments")
+    )
+
+    sets = [
+        (WINDOWS[n]["label"], read(os.path.join(outputs, n, "voter_stages.csv")) or [])
+        for n in names
+    ]
+
     # the report's form: short headers (the captions define the cells), the set's label on its first row only,
     # without the voters-per-EB and voted-in-time columns of the instrument's output
-    pct3 = lambda r, keys: "%.0f / %.0f / %.0f %%" % tuple(100.0 * float(r[k]) / float(r["votes"]) for k in keys)
-    print("| set | EB size, txs | EBs | closure: by 3 s / by 7 s / later | validation: within 4 s / longer / never |")
+    def pct3(r, keys):
+        return "%.0f / %.0f / %.0f %%" % tuple(
+            100.0 * float(r[k]) / float(r["votes"]) for k in keys
+        )
+
+    print(
+        "| set | EB size, txs | EBs | closure: by 3 s / by 7 s / later | validation: within 4 s / longer / never |"
+    )
     print("|---|---|---:|---:|---:|")
     for label, rows in sets:
         for i, r in enumerate(rows):
-            print("| %s | %s | %s | %s | %s |" % (label if i == 0 else "", r["bin"], format(int(r["ebs"]), ","),
-                                                pct3(r, ("by3", "after3", "never_closure")), pct3(r, ("val4", "val_long", "never_val"))))
+            print(
+                "| %s | %s | %s | %s | %s |"
+                % (
+                    label if i == 0 else "",
+                    r["bin"],
+                    format(int(r["ebs"]), ","),
+                    pct3(r, ("by3", "after3", "never_closure")),
+                    pct3(r, ("val4", "val_long", "never_val")),
+                )
+            )
     print()
-    print("| set | EB size, txs | EBs | late votes: closure / validation / never | EBs with > 25 % late voters | certified |")
+    print(
+        "| set | EB size, txs | EBs | late votes: closure / validation / never | EBs with > 25 % late voters | certified |"
+    )
     print("|---|---|---:|---:|---:|---:|")
     for label, rows in sets:
         for i, r in enumerate(rows):
             eligible, certified = float(r["eligible"]), float(r["certified"])
-            print("| %s | %s | %s | %s | %.0f %% | %s |" % (label if i == 0 else "", r["bin"], format(int(r["ebs"]), ","),
-                                                         pct3(r, ("late_closure", "late_val", "late_never")),
-                                                         100.0 * float(r["late_over_margin"]) / float(r["ebs"]),
-                                                         ("%.0f %%" % (100.0 * certified / eligible)) if eligible else "-"))
+            print(
+                "| %s | %s | %s | %s | %.0f %% | %s |"
+                % (
+                    label if i == 0 else "",
+                    r["bin"],
+                    format(int(r["ebs"]), ","),
+                    pct3(r, ("late_closure", "late_val", "late_never")),
+                    100.0 * float(r["late_over_margin"]) / float(r["ebs"]),
+                    ("%.0f %%" % (100.0 * certified / eligible)) if eligible else "-",
+                )
+            )
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("windows", nargs="+", choices=sorted(WINDOWS))
     ap.add_argument("--outputs", default=OUTPUTS)
     ap.add_argument("--archive-only", action="store_true")
@@ -280,15 +392,22 @@ def main():
     for r in ROWS:
         print("| %s | %s |" % (r, " | ".join(c[1][r] for c in cols)))
     for name, c in zip(a.windows, cols):
-        print("\nCaption, %s%s: %s." % (name, " (archive only)" if a.archive_only else "", c[2] or "n/a"))
+        print(
+            "\nCaption, %s%s: %s."
+            % (name, " (archive only)" if a.archive_only else "", c[2] or "n/a")
+        )
         if c[3]:
             rows, kind = c[3]
             print("\nClosure and vote by EB size, committee weight, %s:\n" % name)
             if kind == "no sizes":
-                print("| EB size | EBs | certified | weight holding the closure by 3 s / 7 s | weight voted by 7 s |")
+                print(
+                    "| EB size | EBs | certified | weight holding the closure by 3 s / 7 s | weight voted by 7 s |"
+                )
                 print("|---|---:|---:|---:|---:|")
             else:
-                print("| EB size | EBs | certified | certified closure, kB | weight holding the closure by 3 s / 7 s | weight voted by 7 s |")
+                print(
+                    "| EB size | EBs | certified | certified closure, kB | weight holding the closure by 3 s / 7 s | weight voted by 7 s |"
+                )
                 print("|---|---:|---:|---:|---:|---:|")
             for row in rows:
                 print("| " + " | ".join(str(x) for x in row) + " |")

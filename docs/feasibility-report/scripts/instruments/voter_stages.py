@@ -38,14 +38,44 @@ import sqlite3
 import statistics as st
 from collections import defaultdict
 
-BINS = [(0, 2000, "under 2,000"), (2000, 4000, "2,000 to 4,000"), (4000, 6000, "4,000 to 6,000"), (6000, 10**9, "6,000 and up")]
-COUNTS = ["votes", "by3", "after3", "never_closure", "val4", "val_long", "never_val",
-          "voted", "late", "late_closure", "late_val", "late_never"]
-FIELDS = ["bin", "ebs", "voters_p50"] + COUNTS + ["late_over_margin", "known", "eligible", "certified",
-                                                  "w_voted_p25", "w_voted_p50", "w_voted_p75"]
+BINS = [
+    (0, 2000, "under 2,000"),
+    (2000, 4000, "2,000 to 4,000"),
+    (4000, 6000, "4,000 to 6,000"),
+    (6000, 10**9, "6,000 and up"),
+]
+COUNTS = [
+    "votes",
+    "by3",
+    "after3",
+    "never_closure",
+    "val4",
+    "val_long",
+    "never_val",
+    "voted",
+    "late",
+    "late_closure",
+    "late_val",
+    "late_never",
+]
+FIELDS = (
+    ["bin", "ebs", "voters_p50"]
+    + COUNTS
+    + [
+        "late_over_margin",
+        "known",
+        "eligible",
+        "certified",
+        "w_voted_p25",
+        "w_voted_p50",
+        "w_voted_p75",
+    ]
+)
 STAGES_HEAD = "| EB size, txs | EBs | voters per EB | closure by 3 s / after 3 s / after 7 s or never | validation within 4 s / longer / never |"
-OUTCOME_HEAD = ("| EB size, txs | EBs | voted in time / too late | late: closure arrived after 7 s / validation past 7 s / never validated "
-                "| EBs with late voters over a quarter | certified, of the EBs the chain could certify |")
+OUTCOME_HEAD = (
+    "| EB size, txs | EBs | voted in time / too late | late: closure arrived after 7 s / validation past 7 s / never validated "
+    "| EBs with late voters over a quarter | certified, of the EBs the chain could certify |"
+)
 
 
 def fnum(s):
@@ -54,7 +84,8 @@ def fnum(s):
 
 def pool_weights(voters_path):
     """{pool: share of the committee's weight}, averaged over the window's sub-windows (voters.csv of
-    coverage.sql); None without a file, when every voter weighs the same (the cluster)."""
+    coverage.sql); None without a file, when every voter weighs the same (the cluster).
+    """
     if not voters_path:
         return None
     acc, wins = defaultdict(list), set()
@@ -80,15 +111,24 @@ def summarise(pairs_path, chain_path, gap, margin, voters_path=None):
             t = fnum(r["txs"])
             if t is not None:
                 txs[eb] = max(txs.get(eb, 0), t)
-            ebs[eb].append((fnum(r["closure_s"]), fnum(r["validated_s"]), fnum(r["duration_s"]), r["outcome"], r.get("pool")))
+            ebs[eb].append(
+                (
+                    fnum(r["closure_s"]),
+                    fnum(r["validated_s"]),
+                    fnum(r["duration_s"]),
+                    r["outcome"],
+                    r.get("pool"),
+                )
+            )
 
     # per announced EB: eligible if the next RB came --gap slots or more after the announcing one; certified if that RB carried the certificate
     chain = {}
     if chain_path != "none" and os.path.exists(chain_path):
         db = sqlite3.connect(chain_path)
         for h, g, c in db.execute(
-                "select b.eb_announcement_hash, n.slot_no - b.slot_no, b.next_has_cert from block b join block n on n.block_no = b.block_no + 1 "
-                "where b.eb_announcement_hash is not null"):
+            "select b.eb_announcement_hash, n.slot_no - b.slot_no, b.next_has_cert from block b join block n on n.block_no = b.block_no + 1 "
+            "where b.eb_announcement_hash is not null"
+        ):
             chain[h] = (g is not None and g >= gap, bool(c))
 
     # per EB: counts over its voters
@@ -103,17 +143,32 @@ def summarise(pairs_path, chain_path, gap, margin, voters_path=None):
         val_long = sum(1 for c, v, d, _, _ in vs if d is not None and d > 4)
         late = [(c, v, d) for c, v, d, o, _ in vs if o == "tooLate"]
         late_closure = sum(1 for c, v, d in late if c is None or c > 7)
-        late_val = sum(1 for c, v, d in late if c is not None and c <= 7 and v is not None)
+        late_val = sum(
+            1 for c, v, d in late if c is not None and c <= 7 and v is not None
+        )
         if weights is None:
             w_voted = sum(1 for _, _, _, o, _ in vs if o == "voted") / n
         else:
             w_voted = sum(weights.get(pl, 0.0) for _, _, _, o, pl in vs if o == "voted")
-        per_eb.append(dict(txs=txs[eb], votes=n,
-                           by3=by3, after3=by7 - by3, never_closure=n - by7,
-                           val4=val4, val_long=val_long, never_val=n - val4 - val_long,
-                           voted=sum(1 for _, _, _, o, _ in vs if o == "voted"), late=len(late),
-                           late_closure=late_closure, late_val=late_val, late_never=len(late) - late_closure - late_val,
-                           w_voted=w_voted, chain=chain.get(eb)))
+        per_eb.append(
+            dict(
+                txs=txs[eb],
+                votes=n,
+                by3=by3,
+                after3=by7 - by3,
+                never_closure=n - by7,
+                val4=val4,
+                val_long=val_long,
+                never_val=n - val4 - val_long,
+                voted=sum(1 for _, _, _, o, _ in vs if o == "voted"),
+                late=len(late),
+                late_closure=late_closure,
+                late_val=late_val,
+                late_never=len(late) - late_closure - late_val,
+                w_voted=w_voted,
+                chain=chain.get(eb),
+            )
+        )
 
     rows = []
     for lo, hi, lab in BINS:
@@ -126,9 +181,17 @@ def summarise(pairs_path, chain_path, gap, margin, voters_path=None):
         for k in COUNTS:
             row[k] = sum(r[k] for r in rs)
         row["late_over_margin"] = sum(r["late"] > margin * r["votes"] for r in rs)
-        row["known"], row["eligible"], row["certified"] = len(known), len(eligible), sum(r["chain"][1] for r in eligible)
+        row["known"], row["eligible"], row["certified"] = (
+            len(known),
+            len(eligible),
+            sum(r["chain"][1] for r in eligible),
+        )
         ws = sorted(r["w_voted"] for r in rs)
-        for k, p in (("w_voted_p25", 0.25), ("w_voted_p50", 0.5), ("w_voted_p75", 0.75)):
+        for k, p in (
+            ("w_voted_p25", 0.25),
+            ("w_voted_p50", 0.5),
+            ("w_voted_p75", 0.75),
+        ):
             row[k] = "%.4f" % ws[min(len(ws) - 1, int(round((len(ws) - 1) * p)))]
         rows.append(row)
     return rows
@@ -136,34 +199,79 @@ def summarise(pairs_path, chain_path, gap, margin, voters_path=None):
 
 def stages_row(r, label=None):
     v = float(r["votes"])
-    cells = [r["bin"], format(int(r["ebs"]), ","), "%.0f" % float(r["voters_p50"]),
-             "%.0f / %.0f / %.0f %%" % tuple(100.0 * float(r[k]) / v for k in ("by3", "after3", "never_closure")),
-             "%.0f / %.0f / %.0f %%" % tuple(100.0 * float(r[k]) / v for k in ("val4", "val_long", "never_val"))]
+    cells = [
+        r["bin"],
+        format(int(r["ebs"]), ","),
+        "%.0f" % float(r["voters_p50"]),
+        "%.0f / %.0f / %.0f %%"
+        % tuple(100.0 * float(r[k]) / v for k in ("by3", "after3", "never_closure")),
+        "%.0f / %.0f / %.0f %%"
+        % tuple(100.0 * float(r[k]) / v for k in ("val4", "val_long", "never_val")),
+    ]
     return "| " + " | ".join(([label] if label else []) + cells) + " |"
 
 
 def outcome_row(r, label=None):
     v = float(r["votes"])
     eligible, certified = float(r["eligible"]), float(r["certified"])
-    cells = [r["bin"], format(int(r["ebs"]), ","),
-             "%.0f / %.0f %%" % tuple(100.0 * float(r[k]) / v for k in ("voted", "late")),
-             "%.0f / %.0f / %.0f %%" % tuple(100.0 * float(r[k]) / v for k in ("late_closure", "late_val", "late_never")),
-             "%.0f %%" % (100.0 * float(r["late_over_margin"]) / float(r["ebs"])),
-             ("%.0f %%" % (100.0 * certified / eligible)) if eligible else "-"]
+    cells = [
+        r["bin"],
+        format(int(r["ebs"]), ","),
+        "%.0f / %.0f %%" % tuple(100.0 * float(r[k]) / v for k in ("voted", "late")),
+        "%.0f / %.0f / %.0f %%"
+        % tuple(
+            100.0 * float(r[k]) / v for k in ("late_closure", "late_val", "late_never")
+        ),
+        "%.0f %%" % (100.0 * float(r["late_over_margin"]) / float(r["ebs"])),
+        ("%.0f %%" % (100.0 * certified / eligible)) if eligible else "-",
+    ]
     return "| " + " | ".join(([label] if label else []) + cells) + " |"
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("pairs", help="voter_stages_pairs.csv from voter_stages.sql")
-    ap.add_argument("--chain", default=os.path.join(os.path.dirname(__file__), "..", "..", "..", "chain-2026-10-18", "blocks.sqlite"),
-                    help="chain cache for the eligible and certified shares (eb_announcement_hash, next_has_cert); 'none' leaves the columns out")
-    ap.add_argument("--gap", type=int, default=14, help="certification gap in slots: an EB is eligible when the next RB is this far or more (default 14)")
-    ap.add_argument("--margin", type=float, default=0.25, help="late share above which an EB cannot reach the quorum (default 0.25)")
-    ap.add_argument("--csv", help="write the per-bin counts here (the printer's input); default none")
-    ap.add_argument("--voters", help="the window's voters.csv (coverage.sql), for the committee weight that voted in time per EB; "
-                                     "without it every voter weighs one over the EB's voters (the cluster)")
-    ap.add_argument("--table", choices=["stages", "outcome", "both"], default="both", help="which table to print (default both)")
+    ap.add_argument(
+        "--chain",
+        default=os.path.join(
+            os.path.dirname(__file__),
+            "..",
+            "..",
+            "..",
+            "chain-2026-10-18",
+            "blocks.sqlite",
+        ),
+        help="chain cache for the eligible and certified shares (eb_announcement_hash, next_has_cert); 'none' leaves the columns out",
+    )
+    ap.add_argument(
+        "--gap",
+        type=int,
+        default=14,
+        help="certification gap in slots: an EB is eligible when the next RB is this far or more (default 14)",
+    )
+    ap.add_argument(
+        "--margin",
+        type=float,
+        default=0.25,
+        help="late share above which an EB cannot reach the quorum (default 0.25)",
+    )
+    ap.add_argument(
+        "--csv",
+        help="write the per-bin counts here (the printer's input); default none",
+    )
+    ap.add_argument(
+        "--voters",
+        help="the window's voters.csv (coverage.sql), for the committee weight that voted in time per EB; "
+        "without it every voter weighs one over the EB's voters (the cluster)",
+    )
+    ap.add_argument(
+        "--table",
+        choices=["stages", "outcome", "both"],
+        default="both",
+        help="which table to print (default both)",
+    )
     a = ap.parse_args()
 
     rows = summarise(a.pairs, a.chain, a.gap, a.margin, a.voters)

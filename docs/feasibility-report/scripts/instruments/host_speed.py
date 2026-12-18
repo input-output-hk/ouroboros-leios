@@ -38,7 +38,9 @@ their transactions the voters applied in full (mean over the EB's voters).
 E_KB is kept for the command's shape and not used. A bare ratio in place
 of a row scales both parts alike.
 """
-import csv, json, sys
+import csv
+import json
+import sys
 from collections import defaultdict
 
 R, QUORUM, DEADLINE = 88.0, 39, 7.0
@@ -46,7 +48,8 @@ R, QUORUM, DEADLINE = 88.0, 39, 7.0
 
 def parse_rows(args):
     """ROW arguments 'label:apply_ratio:reapply_ratio[:closure]', or bare ratios applied to both; the
-    trailing 'closure' starts the validation at the closure's arrival instead of the 3 s mark."""
+    trailing 'closure' starts the validation at the closure's arrival instead of the 3 s mark.
+    """
     out = []
     for x in args:
         if ":" in x:
@@ -67,26 +70,45 @@ def main():
     if "--costs" in sys.argv:
         i = sys.argv.index("--costs")
         costs = (float(sys.argv[i + 1]) * 1e-3, float(sys.argv[i + 2]) * 1e-6)
-        ap = sys.argv[1:i] + sys.argv[i + 3:]
+        ap = sys.argv[1:i] + sys.argv[i + 3 :]
     path, ladder = ap[0], ap[1]
     levers = parse_rows(ap[3:]) or [("as measured", 1.0, 1.0, False)]
     d = json.loads(open(ladder).readline())
     p, f, tx_size = d["p_obs"], d["f_observed"], d["tx_size"]
     measured = [r for r in d["ladder"] if r["level"] == "measured"][0]
-    rows = [r for r in csv.DictReader(open(path, newline="")) if r["duration_s"] and r["closure_s"]]
-    rows = [r for r in rows if 0 <= float(r["duration_s"]) < 120 and -5 < float(r["closure_s"]) < 120]
+    rows = [
+        r
+        for r in csv.DictReader(open(path, newline=""))
+        if r["duration_s"] and r["closure_s"]
+    ]
+    rows = [
+        r
+        for r in rows
+        if 0 <= float(r["duration_s"]) < 120 and -5 < float(r["closure_s"]) < 120
+    ]
     ebs = defaultdict(list)
     for r in rows:
         a, b = float(r["applied"]), float(r["reapplied"])
         c = float(r["closure_s"])
-        ebs[r["eb"]].append((max(c, 3.0), float(r["duration_s"]), float(r["validated_s"]), a / max(a + b, 1), a, b, max(c, 0.0)))
+        ebs[r["eb"]].append(
+            (
+                max(c, 3.0),
+                float(r["duration_s"]),
+                float(r["validated_s"]),
+                a / max(a + b, 1),
+                a,
+                b,
+                max(c, 0.0),
+            )
+        )
     n = len(ebs)
     txs = {eb: max(x[4] + x[5] for x in recs) for eb, recs in ebs.items()}
 
     def scaled(rec, ra, rr, at_closure=False):
         """The record's validation time with the apply part scaled by ra and the reapply part by rr: the split
         of the recorded time between the two follows the run's costs (--costs), or ra alone without them;
-        at_closure starts the validation when the closure arrived instead of at the 3 s mark."""
+        at_closure starts the validation when the closure arrived instead of at the 3 s mark.
+        """
         start, dur, _, _, x, y, closure = rec
         if at_closure:
             start = closure
@@ -97,7 +119,8 @@ def main():
 
     def throughput(cert_txs, cert):
         """The ladder's kB/s with the EB term at the certified bytes per eligible EB (transactions x the run's
-        transaction size) and the plain-RB term at the certification share; pinned to the measured figure below."""
+        transaction size) and the plain-RB term at the certification share; pinned to the measured figure below.
+        """
         return f * (p * cert_txs * tx_size / 1000.0 / n + (1 - p * cert / n) * R)
 
     def outcome(ra, rr, at_closure=False):
@@ -129,42 +152,121 @@ def main():
 
     late0, cert0, tx0, _, _ = outcome(1.0, 1.0)
     pin = measured["kbs"] / throughput(tx0, cert0)
-    print("EBs with records %s, records %s, quorum %d voters%s. Throughput by the ladder's formula with the EB term at the certified bytes (transactions x %.0f B) "
-          "and the plain-RB term at the certification share, pinned to the run's measured %.1f kB/s and %.1f tx/s." % (
-              "{:,}".format(n), "{:,}".format(len(rows)), QUORUM,
-              "; the run's costs per applied / reapplied transaction %.2f ms / %.0f us split each record's time between the two operations" % (costs[0] * 1e3, costs[1] * 1e6) if costs else "",
-              tx_size, measured["kbs"], measured["tps"]))
+    print(
+        "EBs with records %s, records %s, quorum %d voters%s. Throughput by the ladder's formula with the EB term at the certified bytes (transactions x %.0f B) "
+        "and the plain-RB term at the certification share, pinned to the run's measured %.1f kB/s and %.1f tx/s."
+        % (
+            "{:,}".format(n),
+            "{:,}".format(len(rows)),
+            QUORUM,
+            (
+                "; the run's costs per applied / reapplied transaction %.2f ms / %.0f us split each record's time between the two operations"
+                % (costs[0] * 1e3, costs[1] * 1e6)
+                if costs
+                else ""
+            ),
+            tx_size,
+            measured["kbs"],
+            measured["tps"],
+        )
+    )
     print()
-    print("| voters' speed | apply, reapply relative to the run's hosts | late votes | EBs certified | certification | kB/s | tx/s | quorum voter validated at, s: p50 / p90 | transactions that voter validates by the deadline, median |")
+    print(
+        "| voters' speed | apply, reapply relative to the run's hosts | late votes | EBs certified | certification | kB/s | tx/s | quorum voter validated at, s: p50 / p90 | transactions that voter validates by the deadline, median |"
+    )
     print("|---|---|---|---|---|---|---|---|---|")
     for label, ra, rr, at_closure in levers:
         late, cert, tx, qt, room = outcome(ra, rr, at_closure)
         kb = pin * throughput(tx, cert)
-        print("| %s | %.2f, %.2f | %.1f %% | %s | %.1f %% | %.1f | %.1f | %.2f / %.2f | %s |" % (
-            label, ra, rr, 100.0 * late / len(rows), "{:,}".format(cert), 100.0 * cert / n, kb, kb * 1000.0 / tx_size,
-            pct(qt, .5), pct(qt, .9), "{:,}".format(int(round(pct(room, .5), -2)))))
+        print(
+            "| %s | %.2f, %.2f | %.1f %% | %s | %.1f %% | %.1f | %.1f | %.2f / %.2f | %s |"
+            % (
+                label,
+                ra,
+                rr,
+                100.0 * late / len(rows),
+                "{:,}".format(cert),
+                100.0 * cert / n,
+                kb,
+                kb * 1000.0 / tx_size,
+                pct(qt, 0.5),
+                pct(qt, 0.9),
+                "{:,}".format(int(round(pct(room, 0.5), -2))),
+            )
+        )
     late = sum(1 for r in rows if float(r["validated_s"]) > DEADLINE)
-    cert = sum(1 for recs in ebs.values() if sum(1 for x in recs if x[2] <= DEADLINE) >= QUORUM)
+    cert = sum(
+        1 for recs in ebs.values() if sum(1 for x in recs if x[2] <= DEADLINE) >= QUORUM
+    )
     print()
-    print("As recorded: %.1f %% of the votes late, %s EBs (%.1f %%) with %d or more voters validated by 7 s." % (100.0 * late / len(rows), "{:,}".format(cert), 100.0 * cert / n, QUORUM))
-    binof = lambda s: "under 30 %" if s < .3 else "30 to 40 %" if s < .4 else "40 to 50 %" if s < .5 else "50 to 60 %" if s < .6 else "60 to 70 %" if s < .7 else "70 % and over"
-    order = ["under 30 %", "30 to 40 %", "40 to 50 %", "50 to 60 %", "60 to 70 %", "70 % and over"]
+    print(
+        "As recorded: %.1f %% of the votes late, %s EBs (%.1f %%) with %d or more voters validated by 7 s."
+        % (100.0 * late / len(rows), "{:,}".format(cert), 100.0 * cert / n, QUORUM)
+    )
+
+    def binof(s):
+        return (
+            "under 30 %"
+            if s < 0.3
+            else (
+                "30 to 40 %"
+                if s < 0.4
+                else (
+                    "40 to 50 %"
+                    if s < 0.5
+                    else (
+                        "50 to 60 %"
+                        if s < 0.6
+                        else "60 to 70 %" if s < 0.7 else "70 % and over"
+                    )
+                )
+            )
+        )
+
+    order = [
+        "under 30 %",
+        "30 to 40 %",
+        "40 to 50 %",
+        "50 to 60 %",
+        "60 to 70 %",
+        "70 % and over",
+    ]
     print()
-    print("The quorum voter is the one whose validation completes the quorum (the %d-th earliest per EB); its closure start is the %d-th earliest start. "
-          "The transactions it validates by the deadline are the EB's scaled by (deadline - start) / (validated - start), the closure arriving as it did." % (QUORUM, QUORUM))
-    tot, fails = defaultdict(int), {l[0]: defaultdict(int) for l in levers}
+    print(
+        "The quorum voter is the one whose validation completes the quorum (the %d-th earliest per EB); its closure start is the %d-th earliest start. "
+        "The transactions it validates by the deadline are the EB's scaled by (deadline - start) / (validated - start), the closure arriving as it did."
+        % (QUORUM, QUORUM)
+    )
+    tot, fails = defaultdict(int), {lever[0]: defaultdict(int) for lever in levers}
     for recs in ebs.values():
         b = binof(sum(x[3] for x in recs) / len(recs))
         tot[b] += 1
         for label, ra, rr, at_closure in levers:
-            if sum(1 for rec in recs if scaled(rec, ra, rr, at_closure) <= DEADLINE) < QUORUM:
+            if (
+                sum(1 for rec in recs if scaled(rec, ra, rr, at_closure) <= DEADLINE)
+                < QUORUM
+            ):
                 fails[label][b] += 1
     print()
-    print("| share of the EB's transactions the voters applied in full | EBs | " + " | ".join("fail: %s" % l[0] for l in levers) + " |")
+    print(
+        "| share of the EB's transactions the voters applied in full | EBs | "
+        + " | ".join("fail: %s" % lever[0] for lever in levers)
+        + " |"
+    )
     print("|---|---|" + "---|" * len(levers))
     for b in order:
         if tot[b]:
-            print("| %s | %d | %s |" % (b, tot[b], " | ".join("%.0f %%" % (100.0 * fails[l[0]][b] / tot[b]) for l in levers)))
+            print(
+                "| %s | %d | %s |"
+                % (
+                    b,
+                    tot[b],
+                    " | ".join(
+                        "%.0f %%" % (100.0 * fails[lever[0]][b] / tot[b])
+                        for lever in levers
+                    ),
+                )
+            )
 
 
 if __name__ == "__main__":

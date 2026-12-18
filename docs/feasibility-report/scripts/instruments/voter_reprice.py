@@ -50,8 +50,15 @@ from collections import defaultdict
 
 GEN_LABEL = {"current": "current generation", "two older": "c6id", "three older": "c5d"}
 GEN_ORDER = ["current", "two older", "three older"]
-BINS = [(0, 2000, "under 2,000"), (2000, 4000, "2,000 to 4,000"), (4000, 6000, "4,000 to 6,000"), (6000, 10**9, "6,000 and up")]
-COLS = "in time | out of time | closure at, s: p50 / p90 | validation, s: p50 / p90 / max"
+BINS = [
+    (0, 2000, "under 2,000"),
+    (2000, 4000, "2,000 to 4,000"),
+    (4000, 6000, "4,000 to 6,000"),
+    (6000, 10**9, "6,000 and up"),
+]
+COLS = (
+    "in time | out of time | closure at, s: p50 / p90 | validation, s: p50 / p90 / max"
+)
 
 
 def med(v):
@@ -69,13 +76,29 @@ def fnum(s):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("pairs", help="voter_stages_pairs.csv of the window")
-    ap.add_argument("--hosts", required=True, help="data/hosts.csv: the IOG and PIR hosts' agents and generations")
-    ap.add_argument("--costs", nargs="+", required=True, metavar="GEN:APPLY_OLD_MS:APPLY_CHAINED_MS:REAPPLY_US",
-                    help="per host class (current, 'two older', 'three older'; quote the name) the cost per applied transaction on old-input "
-                         "closures, the same on chained closures, and the cost per reapplied transaction, from the report's tables")
-    ap.add_argument("--fixed", type=float, default=0.02, help="the per-EB fixed term of the rebuilt time, seconds")
+    ap.add_argument(
+        "--hosts",
+        required=True,
+        help="data/hosts.csv: the IOG and PIR hosts' agents and generations",
+    )
+    ap.add_argument(
+        "--costs",
+        nargs="+",
+        required=True,
+        metavar="GEN:APPLY_OLD_MS:APPLY_CHAINED_MS:REAPPLY_US",
+        help="per host class (current, 'two older', 'three older'; quote the name) the cost per applied transaction on old-input "
+        "closures, the same on chained closures, and the cost per reapplied transaction, from the report's tables",
+    )
+    ap.add_argument(
+        "--fixed",
+        type=float,
+        default=0.02,
+        help="the per-EB fixed term of the rebuilt time, seconds",
+    )
     ap.add_argument("--deadline", type=float, default=7.0)
     ap.add_argument("--min-records", type=int, default=10)
     a = ap.parse_args()
@@ -108,13 +131,20 @@ def main():
     for ag, rs in by_node.items():
         re_ = [d / (x + y) for d, x, y in rs if x == 0]
         rg = med(re_) if len(re_) >= a.min_records else None
-        app = [(d - y * rg) / x for d, x, y in rs if x / (x + y) >= 0.5] if rg is not None else []
+        app = (
+            [(d - y * rg) / x for d, x, y in rs if x / (x + y) >= 0.5]
+            if rg is not None
+            else []
+        )
         ag_ = med(app) if len(app) >= a.min_records else None
         cost[ag] = (ag_, rg)
     cls = {}
     for g in GEN_ORDER:
         ags = [ag for ag, h in hosts.items() if h["generation"] == g and ag in cost]
-        cls[g] = (med([cost[ag][0] for ag in ags if cost[ag][0] is not None]), med([cost[ag][1] for ag in ags if cost[ag][1] is not None]))
+        cls[g] = (
+            med([cost[ag][0] for ag in ags if cost[ag][0] is not None]),
+            med([cost[ag][1] for ag in ags if cost[ag][1] is not None]),
+        )
     ca, cr = cls["current"]
     ratio, unmoved = {}, []
     for ag, (na, nr) in cost.items():
@@ -129,7 +159,8 @@ def main():
 
     def reprice(kind, arg=None):
         """Per vote the outcome under a row: 'in', 'closure', 'out' or 'never', with the closure's arrival and
-        duration' for the repriced ones. kind: 'recorded', 'hardware' (arg = ratio per node), 'rebuild' (arg = (A, R))."""
+        duration' for the repriced ones. kind: 'recorded', 'hardware' (arg = ratio per node), 'rebuild' (arg = (A, R)).
+        """
         out = []
         for ag, eb, c, d, x, y in votes:
             if c is None or c > a.deadline:
@@ -155,40 +186,82 @@ def main():
         n = len(rows)
         d = [x for _, _, _, x in rows if x is not None]
         late_c = [c for _, k, c, _ in rows if k == "out"]
-        share = lambda k: 100.0 * sum(1 for _, kk, _, _ in rows if kk == k) / n
+
+        def share(k):
+            return 100.0 * sum(1 for _, kk, _, _ in rows if kk == k) / n
+
         return "%.1f %% | %.1f %% | %s | %.2f / %.2f / %.1f" % (
-            share("in"), share("out"), "%.1f / %.1f" % (pct(late_c, .5), pct(late_c, .9)) if late_c else "-",
-            pct(d, .5), pct(d, .9), max(d))
+            share("in"),
+            share("out"),
+            "%.1f / %.1f" % (pct(late_c, 0.5), pct(late_c, 0.9)) if late_c else "-",
+            pct(d, 0.5),
+            pct(d, 0.9),
+            max(d),
+        )
 
     def constant(out, ebs=None):
         """The shares no row moves: the closure arrived after the deadline or never; the validation never
-        finished; the closure arrived between the 3 s mark and the deadline (a shortened budget)."""
+        finished; the closure arrived between the 3 s mark and the deadline (a shortened budget).
+        """
         rows = [o for o in out if ebs is None or o[0] in ebs]
         n = len(rows)
-        return tuple(100.0 * sum(1 for _, kk, _, _ in rows if kk == k) / n for k in ("closure", "never")) + (
-            100.0 * sum(1 for _, k, c, _ in rows if k in ("in", "out") and c > 3.0) / n,)
+        return tuple(
+            100.0 * sum(1 for _, kk, _, _ in rows if kk == k) / n
+            for k in ("closure", "never")
+        ) + (
+            100.0 * sum(1 for _, k, c, _ in rows if k in ("in", "out") and c > 3.0) / n,
+        )
 
     rec = reprice("recorded")
     hw = reprice("hardware", ratio)
-    rows = [("as recorded", rec), ("closures as recorded, hosts at least current generation", hw)]
+    rows = [
+        ("as recorded", rec),
+        ("closures as recorded, hosts at least current generation", hw),
+    ]
     for g in GEN_ORDER:
         if g in given:
-            rows.append(("old-input, %s" % GEN_LABEL[g], reprice("rebuild", (given[g][0], given[g][2]))))
+            rows.append(
+                (
+                    "old-input, %s" % GEN_LABEL[g],
+                    reprice("rebuild", (given[g][0], given[g][2])),
+                )
+            )
     for g in GEN_ORDER:
         if g in given:
-            rows.append(("loop's cost removed, %s" % GEN_LABEL[g], reprice("rebuild", (given[g][1], given[g][2]))))
+            rows.append(
+                (
+                    "loop's cost removed, %s" % GEN_LABEL[g],
+                    reprice("rebuild", (given[g][1], given[g][2])),
+                )
+            )
 
     nvotes, nebs = len(votes), len(txs)
     cl, nv, mid = constant(rec)
-    print("Votes %s on %s EBs from %d nodes; deadline %g s after the EB slot. Late in every row: %.1f %% of the votes whose closure arrived "
-          "after the deadline or never, and %.1f %% whose validation never finished (no counts to reprice); %.1f %% of the votes had the "
-          "closure arrive between the 3 s mark and the deadline, a shortened budget. Hardware row: %d nodes "
-          "slower than the current generation scaled down by their own reapply cost over the class's (%s), %d without a reading not moved. "
-          "Rebuilt rows: %g s per EB plus the applied transactions at the class's cost (old-input, or chained with the loop's cost removed) "
-          "and the reapplied ones at its reapply cost; costs per class (ms / ms / us): %s.\n" % (
-              "{:,}".format(nvotes), "{:,}".format(nebs), len(by_node), a.deadline, cl, nv, mid, moved,
-              "%.0f us" % (cr * 1e6) if cr else "n/a", len(unmoved), a.fixed,
-              "; ".join("%s %.2f / %.2f / %.0f" % (g, ao * 1e3, ac * 1e3, rr * 1e6) for g, (ao, ac, rr) in given.items())))
+    print(
+        "Votes %s on %s EBs from %d nodes; deadline %g s after the EB slot. Late in every row: %.1f %% of the votes whose closure arrived "
+        "after the deadline or never, and %.1f %% whose validation never finished (no counts to reprice); %.1f %% of the votes had the "
+        "closure arrive between the 3 s mark and the deadline, a shortened budget. Hardware row: %d nodes "
+        "slower than the current generation scaled down by their own reapply cost over the class's (%s), %d without a reading not moved. "
+        "Rebuilt rows: %g s per EB plus the applied transactions at the class's cost (old-input, or chained with the loop's cost removed) "
+        "and the reapplied ones at its reapply cost; costs per class (ms / ms / us): %s.\n"
+        % (
+            "{:,}".format(nvotes),
+            "{:,}".format(nebs),
+            len(by_node),
+            a.deadline,
+            cl,
+            nv,
+            mid,
+            moved,
+            "%.0f us" % (cr * 1e6) if cr else "n/a",
+            len(unmoved),
+            a.fixed,
+            "; ".join(
+                "%s %.2f / %.2f / %.0f" % (g, ao * 1e3, ac * 1e3, rr * 1e6)
+                for g, (ao, ac, rr) in given.items()
+            ),
+        )
+    )
     print("| row | %s |" % COLS)
     print("|---|" + "---|" * 4)
     for label, out in rows:
@@ -199,8 +272,11 @@ def main():
         if not ebs:
             continue
         cl, nv, mid = constant(rec, ebs)
-        print("\nEBs of %s transactions, %s EBs; late in every row: %.1f %% of the votes for the closure's arrival, %.1f %% never validated; "
-              "%.1f %% had the closure arrive between the 3 s mark and the deadline.\n" % (lab, "{:,}".format(len(ebs)), cl, nv, mid))
+        print(
+            "\nEBs of %s transactions, %s EBs; late in every row: %.1f %% of the votes for the closure's arrival, %.1f %% never validated; "
+            "%.1f %% had the closure arrive between the 3 s mark and the deadline.\n"
+            % (lab, "{:,}".format(len(ebs)), cl, nv, mid)
+        )
         print("| row | %s |" % COLS)
         print("|---|" + "---|" * 4)
         for label, out in rows:

@@ -45,18 +45,45 @@ TABLE    bins      validation time per EB by the share of the EB the voter
                    the first window's by-EB-size table; Tables 8.3a to 8.3c
 WINDOW   a key of WINDOWS below
 """
-import argparse, os, re, sys
+import argparse
+import os
+import re
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUTPUTS = os.path.normpath(os.path.join(HERE, "..", "outputs"))
 WINDOWS = {
-    "f1-high": dict(label="testnet 40 kB / 260 kB, 257 B", shape="257 B, one input, no scripts"),
-    "f2-high": dict(label="testnet 308 kB / 2 MB, 318 B", shape="247 B and 506 B, the same one-input transaction with two metadata sizes, 318 B on average, no scripts"),
-    "1kb": dict(label="testnet 308 kB / 2 MB, 1 kB", shape="about 1 kB with metadata, and 235 to 260 B, mixed"),
-    "cluster-40k260k": dict(label="cluster 40 kB / 260 kB, 200 B", shape="200 B, one input, one output", cluster=True),
-    "cluster-100k1m": dict(label="cluster 100 kB / 1 MB, 200 B", shape="200 B, one input, one output", cluster=True),
-    "cluster-100k1m-374": dict(label="cluster 100 kB / 1 MB, 374 B", shape="374 B, two inputs, two outputs", cluster=True),
-    "cluster-100k1m-374-patched": dict(label="cluster 100 kB / 1 MB, 374 B, changed build", shape="374 B, two inputs, two outputs", cluster=True),
+    "f1-high": dict(
+        label="testnet 40 kB / 260 kB, 257 B", shape="257 B, one input, no scripts"
+    ),
+    "f2-high": dict(
+        label="testnet 308 kB / 2 MB, 318 B",
+        shape="247 B and 506 B, the same one-input transaction with two metadata sizes, 318 B on average, no scripts",
+    ),
+    "1kb": dict(
+        label="testnet 308 kB / 2 MB, 1 kB",
+        shape="about 1 kB with metadata, and 235 to 260 B, mixed",
+    ),
+    "cluster-40k260k": dict(
+        label="cluster 40 kB / 260 kB, 200 B",
+        shape="200 B, one input, one output",
+        cluster=True,
+    ),
+    "cluster-100k1m": dict(
+        label="cluster 100 kB / 1 MB, 200 B",
+        shape="200 B, one input, one output",
+        cluster=True,
+    ),
+    "cluster-100k1m-374": dict(
+        label="cluster 100 kB / 1 MB, 374 B",
+        shape="374 B, two inputs, two outputs",
+        cluster=True,
+    ),
+    "cluster-100k1m-374-patched": dict(
+        label="cluster 100 kB / 1 MB, 374 B, changed build",
+        shape="374 B, two inputs, two outputs",
+        cluster=True,
+    ),
 }
 
 
@@ -110,7 +137,9 @@ def short_cell(cell):
     if not m:
         return cell
     lo, hi, _, t = m.groups()
-    return (lo if hi is None or hi == lo else "%s - %s" % (lo, hi)) + (" t" if t else "")
+    return (lo if hi is None or hi == lo else "%s - %s" % (lo, hi)) + (
+        " t" if t else ""
+    )
 
 
 def bins(outputs, names):
@@ -121,26 +150,47 @@ def bins(outputs, names):
         if not t:
             print("%s: n/a\n" % w["label"])
             continue
-        lead = next((l.strip() for l in open(path) if l.strip() and not l.startswith("|")), "")
-        print("**Table 6.1%s.** %s (%s): %s\n" % ("abcdefgh"[i], w["label"], w["shape"], lead))
+        lead = next(
+            (ln.strip() for ln in open(path) if ln.strip() and not ln.startswith("|")),
+            "",
+        )
+        print(
+            "**Table 6.1%s.** %s (%s): %s\n"
+            % ("abcdefgh"[i], w["label"], w["shape"], lead)
+        )
         for tab in t:
             print("| " + " | ".join(tab[0]) + " |")
             # the dash counts set the PDF's relative column widths: the data columns wider than the host column
             print("|---|" + "----:|" * (len(tab[0]) - 1))
             for row in tab[1:]:
-                print("| " + " | ".join([short_row(row[0])] + [short_cell(c) for c in row[1:]]) + " |")
+                print(
+                    "| "
+                    + " | ".join([short_row(row[0])] + [short_cell(c) for c in row[1:]])
+                    + " |"
+                )
             print()
 
 
 def leads(path):
     """The lines of a saved output that are not table rows: one lead line per table, in order."""
-    return [l.strip() for l in open(path) if l.strip() and not l.startswith("|")] if os.path.exists(path) else []
+    return (
+        [ln.strip() for ln in open(path) if ln.strip() and not ln.startswith("|")]
+        if os.path.exists(path)
+        else []
+    )
 
 
 def class_cell(lead):
     """The EB class and count of a validation_shape.md lead line (the selection is in the caption)."""
-    m = re.match(r"EBs of ([\d,]+) to ([\d,]+) transactions(?:, certified closures [^,]*)?, ([\d,]+) EBs", lead)
-    return "%s to %s transactions, %s EBs" % (m.group(1), m.group(2), m.group(3)) if m else lead
+    m = re.match(
+        r"EBs of ([\d,]+) to ([\d,]+) transactions(?:, certified closures [^,]*)?, ([\d,]+) EBs",
+        lead,
+    )
+    return (
+        "%s to %s transactions, %s EBs" % (m.group(1), m.group(2), m.group(3))
+        if m
+        else lead
+    )
 
 
 TENTATIVE = re.compile(r"^(.*?) \(([^)]*)\) tentative$")
@@ -149,13 +199,21 @@ TENTATIVE_LEAD = "a host cell resting on fewer than %d EBs is marked tentative"
 
 def blank(cell):
     """A tentative cell (a reading on fewer than 10 EBs on some host of the class) reads "too few
-    EBs": the report shows no cost that rests on so few EBs; the expanded form keeps it."""
+    EBs": the report shows no cost that rests on so few EBs; the expanded form keeps it.
+    """
     return "too few EBs" if TENTATIVE.match(cell) else cell
 
 
 def compact_lead(lead):
     m = re.search(TENTATIVE_LEAD.replace("%d", r"(\d+)"), lead)
-    return lead.replace(m.group(0), "a host cell resting on fewer than %s EBs reads too few" % m.group(1)) if m else lead
+    return (
+        lead.replace(
+            m.group(0),
+            "a host cell resting on fewer than %s EBs reads too few" % m.group(1),
+        )
+        if m
+        else lead
+    )
 
 
 SHAPE_ROW = re.compile(r"^(\w+)\.\w+, \d+ vCPU, [^(]+\((IOG|PIR)\)$")
@@ -165,7 +223,8 @@ SHAPE_CELL = re.compile(r"^(\S+)(?: to (\S+))? \([^)]*\)$")
 
 def shape_row(label, hosts):
     """The report's row label for a validation_shape.md row: "IOG producers, c8id", "PIR hosts, c5d",
-    "operator nodes, quartiles of 21"; the saved output keeps the vCPUs, generations and host names."""
+    "operator nodes, quartiles of 21"; the saved output keeps the vCPUs, generations and host names.
+    """
     m = SHAPE_ROW.match(label)
     if m:
         n = len(hosts.split(", "))
@@ -177,7 +236,8 @@ def shape_row(label, hosts):
 
 def shape_cell(cell):
     """The report's cell: the median or the range of medians without the EB counts ("0.16 - 0.17"),
-    "too few" for a tentative cell; the operators' quartile cells and blanks pass through."""
+    "too few" for a tentative cell; the operators' quartile cells and blanks pass through.
+    """
     if TENTATIVE.match(cell):
         return "too few"
     m = SHAPE_CELL.match(cell)
@@ -187,7 +247,13 @@ def shape_cell(cell):
     return lo if hi is None or hi == lo else "%s - %s" % (lo, hi)
 
 
-SHAPE_HEAD = ["host", "chained closures: apply, ms", "reapply, µs", "old-input closures: apply, ms", "reapply, µs"]
+SHAPE_HEAD = [
+    "host",
+    "chained closures: apply, ms",
+    "reapply, µs",
+    "old-input closures: apply, ms",
+    "reapply, µs",
+]
 
 
 def shape(outputs, names, full=False):
@@ -195,7 +261,8 @@ def shape(outputs, names, full=False):
     class and the operators' quartiles under the two selections (chained and old-input closures) side
     by side; the cluster runs, uniform hosts, as one block with a row per run (no selection: the runs'
     transactions spend genesis outputs, almost never reused: the old-input case throughout). By
-    default a tentative cell is reduced to its EB count; full=True prints the instrument's cells."""
+    default a tentative cell is reduced to its EB count; full=True prints the instrument's cells.
+    """
     letters = iter("abcdefgh")
     cluster = [n for n in names if WINDOWS[n].get("cluster")]
     for name in names:
@@ -208,7 +275,15 @@ def shape(outputs, names, full=False):
             print("%s: n/a\n" % w["label"])
             continue
         # the report's form drops the last column (the EBs of the class each host validated) with the tentative costs
-        print("**Table 6.2%s.** %s (%s): %s\n" % (next(letters), w["label"], w["shape"], ld[0] if full else compact_lead(ld[0])))
+        print(
+            "**Table 6.2%s.** %s (%s): %s\n"
+            % (
+                next(letters),
+                w["label"],
+                w["shape"],
+                ld[0] if full else compact_lead(ld[0]),
+            )
+        )
         if full:
             head = t[0][0]
             print("| " + " | ".join(head) + " |")
@@ -225,14 +300,37 @@ def shape(outputs, names, full=False):
                 if m:
                     # the operators' quartile cells ("lo / median / hi") as three rows, as Tables 6.1a to 6.1c print them
                     q = [c.split(" / ") for c in row[2:-1]]
-                    for i, label in ((1, "operator nodes, median of %s" % m.group(1)), (0, "lower quartile node"), (2, "upper quartile node")):
-                        print("| " + " | ".join([label] + [c[i] if len(c) == 3 else "/".join(c) for c in q]) + " |")
+                    for i, label in (
+                        (1, "operator nodes, median of %s" % m.group(1)),
+                        (0, "lower quartile node"),
+                        (2, "upper quartile node"),
+                    ):
+                        print(
+                            "| "
+                            + " | ".join(
+                                [label]
+                                + [c[i] if len(c) == 3 else "/".join(c) for c in q]
+                            )
+                            + " |"
+                        )
                 else:
-                    print("| " + " | ".join([shape_row(row[0], row[1])] + [shape_cell(c) for c in row[2:-1]]) + " |")
+                    print(
+                        "| "
+                        + " | ".join(
+                            [shape_row(row[0], row[1])]
+                            + [shape_cell(c) for c in row[2:-1]]
+                        )
+                        + " |"
+                    )
         print()
     if cluster:
-        print("**Table 7.2.** the cluster runs, c5d.2xlarge at two capabilities, every node: the lower quartile, median and upper quartile node of the run's most common EB size class.\n")
-        print("| run | EBs | per applied transaction, milliseconds | per reapplied transaction, microseconds |" + (" EBs validated per node |" if full else ""))
+        print(
+            "**Table 7.2.** the cluster runs, c5d.2xlarge at two capabilities, every node: the lower quartile, median and upper quartile node of the run's most common EB size class.\n"
+        )
+        print(
+            "| run | EBs | per applied transaction, milliseconds | per reapplied transaction, microseconds |"
+            + (" EBs validated per node |" if full else "")
+        )
         print("|---|---|---|---|" + ("---|" if full else ""))
         for name in cluster:
             w = WINDOWS[name]
@@ -242,14 +340,20 @@ def shape(outputs, names, full=False):
                 print("| %s | n/a | | |" % w["label"] + (" |" if full else ""))
                 continue
             row = t[0][1]
-            print("| %s (%s) | %s | %s | %s |" % (w["label"], w["shape"], class_cell(ld[0]), row[2], row[3]) + (" %s |" % row[4] if full else ""))
+            print(
+                "| %s (%s) | %s | %s | %s |"
+                % (w["label"], w["shape"], class_cell(ld[0]), row[2], row[3])
+                + (" %s |" % row[4] if full else "")
+            )
         print()
 
 
 def kind(outputs, names):
     """The within-kind check: one window's closures of one transaction size by their same-block input
     share (validation_shape_kind.md, one table per band), the hosts by class."""
-    print("| population | EB class | same-block share of the closure's inputs | host class (instance, vCPU, generation) | hosts | per applied transaction, milliseconds (EBs per host) | per reapplied transaction, microseconds (EBs per host) |")
+    print(
+        "| population | EB class | same-block share of the closure's inputs | host class (instance, vCPU, generation) | hosts | per applied transaction, milliseconds (EBs per host) | per reapplied transaction, microseconds (EBs per host) |"
+    )
     print("|---|---|---|---|---|---|---|")
     for name in names:
         w = WINDOWS[name]
@@ -258,7 +362,18 @@ def kind(outputs, names):
             m = re.search(r"in which (.*?) of the inputs", lead)
             for row in tab[1:]:
                 if not row[0].startswith("operators"):
-                    print("| %s | %s | %s | %s | %s | %s | %s |" % (w["label"], class_cell(lead), m.group(1) if m else "", row[0], row[1], row[2], row[3]))
+                    print(
+                        "| %s | %s | %s | %s | %s | %s | %s |"
+                        % (
+                            w["label"],
+                            class_cell(lead),
+                            m.group(1) if m else "",
+                            row[0],
+                            row[1],
+                            row[2],
+                            row[3],
+                        )
+                    )
 
 
 def series(outputs, names):
@@ -266,7 +381,9 @@ def series(outputs, names):
     across the EB size classes on the testnet, and the classes the cluster runs populate, one row per
     population, class and host class with both costs; read in 6.2's prose, not a table of
     the report."""
-    print("| population | EB class | host class (instance, vCPU, generation) | hosts | per applied transaction, milliseconds (EBs per host) | per reapplied transaction, microseconds (EBs per host) | EBs validated per host |")
+    print(
+        "| population | EB class | host class (instance, vCPU, generation) | hosts | per applied transaction, milliseconds (EBs per host) | per reapplied transaction, microseconds (EBs per host) | EBs validated per host |"
+    )
     print("|---|---|---|---|---|---|---|")
     for name in names:
         w = WINDOWS[name]
@@ -274,12 +391,26 @@ def series(outputs, names):
         for lead, tab in zip(leads(path), tables(path)):
             for row in tab[1:]:
                 if not row[0].startswith("operators"):
-                    print("| %s | %s | %s | %s | %s | %s | %s |" % (w["label"], class_cell(lead), row[0], row[1], row[2], row[3], row[4]))
+                    print(
+                        "| %s | %s | %s | %s | %s | %s | %s |"
+                        % (
+                            w["label"],
+                            class_cell(lead),
+                            row[0],
+                            row[1],
+                            row[2],
+                            row[3],
+                            row[4],
+                        )
+                    )
 
 
 def resources(outputs, names, full=False):
     """Table 6.6; --full adds the GC share column, which the report does not cite."""
-    print("| population | nodes | resident set at the node's peak, GB: p10 / median / p90 / max | GC live data at the peak, GB, median node | process CPU, cores, median node's median interval |" + (" GC share, median node |" if full else ""))
+    print(
+        "| population | nodes | resident set at the node's peak, GB: p10 / median / p90 / max | GC live data at the peak, GB, median node | process CPU, cores, median node's median interval |"
+        + (" GC share, median node |" if full else "")
+    )
     print("|---|---:|---:|---:|---:|" + ("---:|" if full else ""))
     for name in names:
         w = WINDOWS[name]
@@ -290,10 +421,26 @@ def resources(outputs, names, full=False):
         rows = {r[0]: r[1:] for r in t[0][1:]}
         n = re.search(r"(\d+) nodes", t[0][0][0]).group(1)
         peak = rows.get("resident set at the node's peak sample, GB", ["-"] * 4)
-        print("| %s | %s | %s / %s / %s / %s | %s | %s |" % (
-            w["label"] + (" (operator nodes)" if not w.get("cluster") else ""), n, peak[0], peak[1], peak[2], peak[3],
-            rows.get("GC live data at the peak, GB", ["-", "-"])[1], rows.get("process CPU, cores, the node's median interval", ["-", "-"])[1])
-            + (" %s |" % rows.get("GC share of the process CPU time", ["-", "-"])[1] if full else ""))
+        print(
+            "| %s | %s | %s / %s / %s / %s | %s | %s |"
+            % (
+                w["label"] + (" (operator nodes)" if not w.get("cluster") else ""),
+                n,
+                peak[0],
+                peak[1],
+                peak[2],
+                peak[3],
+                rows.get("GC live data at the peak, GB", ["-", "-"])[1],
+                rows.get("process CPU, cores, the node's median interval", ["-", "-"])[
+                    1
+                ],
+            )
+            + (
+                " %s |" % rows.get("GC share of the process CPU time", ["-", "-"])[1]
+                if full
+                else ""
+            )
+        )
 
 
 def unseen(outputs, names):
@@ -311,7 +458,10 @@ def unseen(outputs, names):
             first = False
         for i, row in enumerate(tab[1:]):
             # the run's label on its first row only
-            print("| %s | %s | %s | %s |" % (w["label"] if i == 0 else "", row[0], row[1], row[2]))
+            print(
+                "| %s | %s | %s | %s |"
+                % (w["label"] if i == 0 else "", row[0], row[1], row[2])
+            )
 
 
 SPEED_COLS = "certification | kB/s | quorum voter validated at, s: p50 / p90"
@@ -330,7 +480,11 @@ def speed(outputs, names, path="host_speed.md"):
             runs.append((WINDOWS[name]["label"], t[0]))
     if not runs:
         return
-    print("| voters' speed | " + " | ".join("%s: %s" % (label, SPEED_COLS) for label, _ in runs) + " |")
+    print(
+        "| voters' speed | "
+        + " | ".join("%s: %s" % (label, SPEED_COLS) for label, _ in runs)
+        + " |"
+    )
     print("|---|" + "---:|" * (3 * len(runs)))
     rows = {}
     order = []
@@ -339,7 +493,11 @@ def speed(outputs, names, path="host_speed.md"):
             if row[0] not in rows:
                 rows[row[0]] = {}
                 order.append(row[0])
-            rows[row[0]][label] = [row[4], row[5], row[7]]  # certification, kB/s, quorum voter; tx/s (6) left out
+            rows[row[0]][label] = [
+                row[4],
+                row[5],
+                row[7],
+            ]  # certification, kB/s, quorum voter; tx/s (6) left out
     for key in order:
         cells = []
         for label, _ in runs:
@@ -354,7 +512,8 @@ def combined(outputs, names):
 
 def hardware(outputs, names):
     """The testnet repricing (host_speed.md of a testnet window, section 8): one table per window, the rows as
-    recorded, hardware alone, and the pessimistic rebuild at each host class, with the loop-fix column group."""
+    recorded, hardware alone, and the pessimistic rebuild at each host class, with the loop-fix column group.
+    """
     letters = iter("abcdefgh")
     for name in names:
         w = WINDOWS[name]
@@ -364,24 +523,34 @@ def hardware(outputs, names):
             continue
         print("**Table 8.3%s.** %s (%s).\n" % (next(letters), w["label"], w["shape"]))
         cols = "certification | kB/s | tx/s | quorum voter validated at, s: p50 / p90"  # the output's own columns
-        print("| voters' speed and closures | %s | with the loop's cost removed: %s |" % (cols, cols))
+        print(
+            "| voters' speed and closures | %s | with the loop's cost removed: %s |"
+            % (cols, cols)
+        )
         print("|---|" + "---|" * 10)
         for row in t[0][1:]:
-            print("| %s | %s | %s |" % (row[0], " | ".join(row[2:7]), " | ".join(row[8:13])))
+            print(
+                "| %s | %s | %s |"
+                % (row[0], " | ".join(row[2:7]), " | ".join(row[8:13]))
+            )
         print()
 
 
 def votes(outputs, names, size_bin="4,000 to 6,000"):
     """The testnet votes repriced (voter_reprice.md of a testnet window, section 8): per window the per-vote table,
     rows as recorded, hardware alone, the rebuilt rows and the chained rows (Tables 8.3a, 8.3b), with the window's
-    lead line as the caption's figures; then the first window's table for the EB size bin named (Table 8.3c)."""
+    lead line as the caption's figures; then the first window's table for the EB size bin named (Table 8.3c).
+    """
     letters = iter("abcdefgh")
     first = None
 
     def left_out(arrival, never, shortened):
         # the shares no lever moves, on the table's lead line
-        return ("Left out of every row: %s %% of the votes whose closure arrived after the deadline or never, %s %% whose "
-                "validation never finished. In %s %% of the votes the closure arrived between the 3 s mark and the deadline." % (arrival, never, shortened))
+        return (
+            "Left out of every row: %s %% of the votes whose closure arrived after the deadline or never, %s %% whose "
+            "validation never finished. In %s %% of the votes the closure arrived between the 3 s mark and the deadline."
+            % (arrival, never, shortened)
+        )
 
     for name in names:
         w = WINDOWS[name]
@@ -390,9 +559,25 @@ def votes(outputs, names, size_bin="4,000 to 6,000"):
         if not t:
             print("%s: n/a\n" % w["label"])
             continue
-        m = re.search(r"Votes ([\d,]+) on ([\d,]+) EBs from (\d+) nodes.*?([\d.]+) % of the votes whose closure.*?([\d.]+) % whose validation never finished.*?([\d.]+) % of the votes had the closure arrive", lead[0])
-        figures = ": %s votes on %s EBs from %s nodes. %s" % (m.group(1), m.group(2), m.group(3), left_out(m.group(4), m.group(5), m.group(6))) if m else "."
-        print("**Table 8.3%s.** %s (%s)%s\n" % (next(letters), w["label"], w["shape"], figures))
+        m = re.search(
+            r"Votes ([\d,]+) on ([\d,]+) EBs from (\d+) nodes.*?([\d.]+) % of the votes whose closure.*?([\d.]+) % whose validation never finished.*?([\d.]+) % of the votes had the closure arrive",
+            lead[0],
+        )
+        figures = (
+            ": %s votes on %s EBs from %s nodes. %s"
+            % (
+                m.group(1),
+                m.group(2),
+                m.group(3),
+                left_out(m.group(4), m.group(5), m.group(6)),
+            )
+            if m
+            else "."
+        )
+        print(
+            "**Table 8.3%s.** %s (%s)%s\n"
+            % (next(letters), w["label"], w["shape"], figures)
+        )
         print("| " + " | ".join(t[0][0]) + " |")
         print("|---|" + "---|" * (len(t[0][0]) - 1))
         for row in t[0][1:]:
@@ -402,11 +587,22 @@ def votes(outputs, names, size_bin="4,000 to 6,000"):
             first = (name, w, t, lead)
     if first:
         name, w, t, lead = first
-        for i, l in enumerate(lead[1:], 1):
-            if l.startswith("EBs of %s transactions" % size_bin) and i < len(t):
-                m = re.search(r", ([\d,]+) EBs; late in every row: ([\d.]+) % of the votes for the closure's arrival, ([\d.]+) % never validated; ([\d.]+) % had the closure", l)
-                figures = ": %s EBs. %s" % (m.group(1), left_out(m.group(2), m.group(3), m.group(4))) if m else "."
-                print("**Table 8.3%s.** %s (%s), the EBs of %s transactions%s\n" % (next(letters), w["label"], w["shape"], size_bin, figures))
+        for i, ln in enumerate(lead[1:], 1):
+            if ln.startswith("EBs of %s transactions" % size_bin) and i < len(t):
+                m = re.search(
+                    r", ([\d,]+) EBs; late in every row: ([\d.]+) % of the votes for the closure's arrival, ([\d.]+) % never validated; ([\d.]+) % had the closure",
+                    ln,
+                )
+                figures = (
+                    ": %s EBs. %s"
+                    % (m.group(1), left_out(m.group(2), m.group(3), m.group(4)))
+                    if m
+                    else "."
+                )
+                print(
+                    "**Table 8.3%s.** %s (%s), the EBs of %s transactions%s\n"
+                    % (next(letters), w["label"], w["shape"], size_bin, figures)
+                )
                 print("| " + " | ".join(t[i][0]) + " |")
                 print("|---|" + "---|" * (len(t[i][0]) - 1))
                 for row in t[i][1:]:
@@ -417,27 +613,73 @@ def votes(outputs, names, size_bin="4,000 to 6,000"):
 # the apply cost per transaction by host class, ms, with the loop's cost (old-input closures, Table 6.2b and the
 # c5d reading of Table 7.2 scaled by the hardware factors, as the 2 MB windows' repricing takes them) and with it
 # removed (the chained cost of Table 6.2b)
-CAPACITY = [("c5d", 1.85, 0.35), ("c6id", 1.57, 0.31), ("current generation", 1.11, 0.20)]
+CAPACITY = [
+    ("c5d", 1.85, 0.35),
+    ("c6id", 1.57, 0.31),
+    ("current generation", 1.11, 0.20),
+]
 
 
 def capacity(outputs, names, budgets=(2.0, 3.0, 4.0)):
     """The transactions a voter applies in a budget of seconds at each host class's apply cost, every
-    transaction applied (the worst case), with the loop's cost and with it removed (section 8.2)."""
-    print("| host class, apply cost per transaction | " + " | ".join("in %g s" % b for b in budgets) + " |")
+    transaction applied (the worst case), with the loop's cost and with it removed (section 8.2).
+    """
+    print(
+        "| host class, apply cost per transaction | "
+        + " | ".join("in %g s" % b for b in budgets)
+        + " |"
+    )
     print("|---|" + "---|" * len(budgets))
     for cls, old, chained in CAPACITY:
-        for label, cost in (("with the loop's cost (%.2f ms)" % old, old), ("the loop's cost removed (%.2f ms)" % chained, chained)):
-            print("| %s, %s | %s |" % (cls, label, " | ".join("{:,}".format(int(round(b * 1000.0 / cost, -2))) for b in budgets)))
+        for label, cost in (
+            ("with the loop's cost (%.2f ms)" % old, old),
+            ("the loop's cost removed (%.2f ms)" % chained, chained),
+        ):
+            print(
+                "| %s, %s | %s |"
+                % (
+                    cls,
+                    label,
+                    " | ".join(
+                        "{:,}".format(int(round(b * 1000.0 / cost, -2)))
+                        for b in budgets
+                    ),
+                )
+            )
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("table", choices=["bins", "shape", "series", "kind", "resources", "unseen", "speed", "combined", "hardware", "votes", "capacity"])
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "table",
+        choices=[
+            "bins",
+            "shape",
+            "series",
+            "kind",
+            "resources",
+            "unseen",
+            "speed",
+            "combined",
+            "hardware",
+            "votes",
+            "capacity",
+        ],
+    )
     ap.add_argument("windows", nargs="*", metavar="WINDOW")
     ap.add_argument("--outputs", default=OUTPUTS)
-    ap.add_argument("--full", action="store_true", help="shape: the expanded tables (the tentative cells' costs and the EBs validated per host); resources: the GC share column")
-    ap.add_argument("--size-bin", default="4,000 to 6,000",
-                    help="votes: the EB size bin of Table 8.3c, as the instrument labels it (default '4,000 to 6,000')")
+    ap.add_argument(
+        "--full",
+        action="store_true",
+        help="shape: the expanded tables (the tentative cells' costs and the EBs validated per host); resources: the GC share column",
+    )
+    ap.add_argument(
+        "--size-bin",
+        default="4,000 to 6,000",
+        help="votes: the EB size bin of Table 8.3c, as the instrument labels it (default '4,000 to 6,000')",
+    )
     a = ap.parse_intermixed_args()
     bad = [w for w in a.windows if w not in WINDOWS]
     if bad:
@@ -456,7 +698,15 @@ def main():
     if a.table == "resources":
         resources(a.outputs, a.windows, a.full)
         return
-    {"bins": bins, "series": series, "kind": kind, "unseen": unseen, "speed": speed, "combined": combined, "hardware": hardware}[a.table](a.outputs, a.windows)
+    {
+        "bins": bins,
+        "series": series,
+        "kind": kind,
+        "unseen": unseen,
+        "speed": speed,
+        "combined": combined,
+        "hardware": hardware,
+    }[a.table](a.outputs, a.windows)
 
 
 if __name__ == "__main__":

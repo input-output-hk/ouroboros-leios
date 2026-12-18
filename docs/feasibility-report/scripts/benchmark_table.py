@@ -16,13 +16,19 @@ them; a model's row gives the range over its machines. --full adds the
 machines' logical CPU counts and virtualisation as they report them (the
 expanded table, not in the report).
 """
-import argparse, csv, os
+import argparse
+import csv
+import os
 from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.normpath(os.path.join(HERE, "..", "data", "benchmark_survey.csv"))
-COLS = [("apply_on_disk_us", "apply, on disk"), ("apply_in_memory_us", "apply, in memory"),
-        ("reapply_in_memory_us", "reapply, in memory"), ("reapply_on_disk_us", "reapply, on disk")]
+COLS = [
+    ("apply_on_disk_us", "apply, on disk"),
+    ("apply_in_memory_us", "apply, in memory"),
+    ("reapply_in_memory_us", "reapply, in memory"),
+    ("reapply_on_disk_us", "reapply, on disk"),
+]
 
 
 def q(v, p):
@@ -38,18 +44,34 @@ def rng(xs):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--data", default=DATA)
-    ap.add_argument("--full", action="store_true", help="add the machines' logical CPU counts and virtualisation, as they report them")
+    ap.add_argument(
+        "--full",
+        action="store_true",
+        help="add the machines' logical CPU counts and virtualisation, as they report them",
+    )
     a = ap.parse_args()
     rows = list(csv.DictReader(open(a.data, newline="")))
     by = defaultdict(list)
     for r in rows:
         by[r["processor"]].append(r)
     extra = ["logical CPUs", "virtualisation"] if a.full else []
-    print("| " + " | ".join(["processor (machines); every cost in microseconds per transaction"] + extra + [c[1] for c in COLS]) + " |")
+    print(
+        "| "
+        + " | ".join(
+            ["processor (machines); every cost in microseconds per transaction"]
+            + extra
+            + [c[1] for c in COLS]
+        )
+        + " |"
+    )
     print("|---|" + "---|" * (len(extra) + len(COLS)))
-    order = sorted(by.items(), key=lambda kv: min(float(r["apply_in_memory_us"]) for r in kv[1]))
+    order = sorted(
+        by.items(), key=lambda kv: min(float(r["apply_in_memory_us"]) for r in kv[1])
+    )
     for proc, rs in order:
         cells = ["%s (%d)" % (proc, len(rs))]
         if a.full:
@@ -59,11 +81,17 @@ def main():
         cells += [rng([float(r[c[0]]) for r in rs]) for c in COLS]
         print("| " + " | ".join(cells) + " |")
     print()
-    print("| over the %d machines, microseconds per transaction | min | lower quartile | median | upper quartile | max |" % len(rows))
+    print(
+        "| over the %d machines, microseconds per transaction | min | lower quartile | median | upper quartile | max |"
+        % len(rows)
+    )
     print("|---|---|---|---|---|---|")
     for col, label in COLS:
         v = [float(r[col]) for r in rows]
-        print("| %s | %.0f | %.0f | %.0f | %.0f | %.0f |" % (label, min(v), q(v, .25), q(v, .5), q(v, .75), max(v)))
+        print(
+            "| %s | %.0f | %.0f | %.0f | %.0f | %.0f |"
+            % (label, min(v), q(v, 0.25), q(v, 0.5), q(v, 0.75), max(v))
+        )
 
 
 if __name__ == "__main__":
