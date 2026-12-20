@@ -5,6 +5,26 @@ We are using the ouroboros-leios repository to cut releases on preliminary versi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 As a minor extension, we may also keep `UNRELEASED` changes on top of it.
 
+## rc-2026w51a - 2026-12-20
+
+Release built from the `cardano-node` [11.3.0 tag](ihttps://github.com/IntersectMBO/cardano-node/releases/tag/11.3.0) and the same three experimental features on top as `rc-2026w51` (egress scheduler, fetch policy, adaptive endorsements).
+
+> [!IMPORTANT]
+>
+> **Use this instead of `rc-2026w51` on musashi**: The released `11.3` ledger changes Dijkstra rules compared to `rc-2026w51`, so if we ensure the musashi dojo remains compatible with 11.3 and the upcoming 12.0 releases, use this version.
+>
+> No resync needed, it's a drop-in replacement to `rc-2026w51`.
+
+- Built on the `cardano-node` [11.3.0](https://github.com/IntersectMBO/cardano-node/releases/tag/11.3.0) release, with `cardano-ledger`, `cardano-api` 11.14 and `cardano-cli` 11.9 as released to CHaP
+  - The experimental features are merged onto the `ouroboros-consensus` 6.0.0.0, `ouroboros-network` 3.0.0.0 and `cardano-config` 4.0.0.1 releases.
+- A legacy-mode transaction may withdraw zero from an account whatever its balance [ledger#6362](https://github.com/IntersectMBO/cardano-ledger/pull/6362)
+- A transaction with PlutusV1-V3 scripts that sets starting account balance intervals fails with `StartingAccountBalanceIntervalsNotSupported` [ledger#6382](https://github.com/IntersectMBO/cardano-ledger/pull/6382)
+- The governance votes of retired stake pools are removed [ledger#6379](https://github.com/IntersectMBO/cardano-ledger/pull/6379)
+- A block and an endorser block hold at most 65535 transactions [ledger#6365](https://github.com/IntersectMBO/cardano-ledger/pull/6365)
+- `cardano-cli query leios-committee` shows the `poolId` of each seat [ledger#6378](https://github.com/IntersectMBO/cardano-ledger/pull/6378)
+  - Query this node with the `cardano-cli` of this release; the encoding of the result changed.
+- `cardano-cli stake-pool bls-registration-certificate` checks the network of the node before it reads a pool's parameters [cli#1525](https://github.com/IntersectMBO/cardano-cli/pull/1525)
+
 ## rc-2026w51 - 2026-12-17
 
 Release built from all `main`, `master` and `release-node-11.3` branches with only the three experimental features on top (egress scheduler, fetch policy, adaptive endorsements) experimental Leios features on top.
