@@ -46,10 +46,10 @@ export const source = `
   - [x] CIP
   - [x] Prototype
   - [x] Design
-  - [~] Implementation
+  - [x] Implementation
     - [x] Protocol parameters and genesis config
-    - [~] Constitution guard rails #755
-  - [~] Assurance: Working groups
+    - [x] Constitution guard rails #755
+  - [~] Assurance: On-chain governance
 
 - Serialization
   - [x] CIP
@@ -94,16 +94,16 @@ export const source = `
   - [x] CIP
   - [x] Prototype
   - [x] Design
-  - [~] Implementation
+  - [x] Implementation
     - [x] TxSubmisison V2-undecision
-    - [~] TxSubmission param tuning #1091
+    - [x] TxSubmission param tuning #1091
   - [~] Assurance: Load testing
 
 - High-throughput mempool @680,25
   - [x] CIP
   - [x] Prototype
   - [x] Design
-  - [~] Implementation
+  - [x] Implementation
     - [x] Double-buffered mempool
     - [x] Capped forging
   - [x] Assurance: Load tested
@@ -112,21 +112,21 @@ export const source = `
   - [x] CIP
   - [x] Prototype
   - [x] Design: pre-flight forging
-  - [~] Implementation
+  - [x] Implementation
     - [x] Size mempool via pparams
     - [x] Forge and store EBs
-    - [~] Forge RBs with certificates #1107
-    - [~] Pre-flight forging #1130
+    - [x] Forge RBs with certificates #1107
+    - [x] Pre-flight forging #1130
     - [~] Adaptive endorsements #1152
   - [~] Assurance: Audits on RC
 
 - EB diffusion @480,280
   - [x] CIP: consistency https://github.com/cardano-foundation/CIPs/pull/1296
   - [x] Prototype
-  - [~] Design: settle/document policies
-  - [~] Implementation
+  - [x] Design: settle/document policies
+  - [x] Implementation
     - [x] Announce and detect equivocations of EBs
-    - [~] Diffuse and validate EBs via TxCache #1074
+    - [x] Diffuse and validate EBs via TxCache #1074
     - [x] Basic fetching policy (not full hedging)
     - [x] Efficient serving
     - [~] Advanced fetching policy #1105
@@ -138,7 +138,7 @@ export const source = `
   - [x] CIP
   - [x] Prototype
   - [x] Design
-  - [~] Implementation
+  - [x] Implementation
     - [x] Volatile/Immutable LeiosDB
     - [x] Disk-backed TxCache
     - [x] Fully optimised LeiosDB
@@ -148,10 +148,10 @@ export const source = `
   - [x] CIP: consistency https://github.com/cardano-foundation/CIPs/pull/1296
   - [x] Prototype
   - [x] Design: keep push-based voting
-  - [~] Implementation
+  - [x] Implementation
     - [x] Diffuse and validate votes
     - [x] Aggregate votes
-    - [~] Voting logic #1073
+    - [x] Voting logic #1073
     - [ ] Pull-based vote diffusion
     - [ ] Partial certification
   - [~] Assurance: Audits on RC
@@ -160,9 +160,9 @@ export const source = `
   - [x] CIP
   - [x] Prototype
   - [x] Design
-  - [~] Implementation
+  - [x] Implementation
     - [x] EB fetching on chain selection
-    - [~] Validate EB announcing and certifying blocks #1090
+    - [x] Validate EB announcing and certifying blocks #1090
     - [ ] Out of order fetch EBs in Genesis
   - [~] Assurance: Audits on RC
 
@@ -170,12 +170,12 @@ export const source = `
   - [x] CIP
   - [x] Prototype
   - [x] Design
-  - [~] Implementation
+  - [x] Implementation
     - [x] Query pool state showing key registration
     - [x] Query committee details
-    - [~] Client APIs inline certified EB txs #1106
-    - [~] Node accepts BLS keys #1073
-    - [~] Complete CLI tools #1093
+    - [x] Client APIs inline certified EB txs #1106
+    - [x] Node accepts BLS keys #1073
+    - [x] Complete CLI tools #1093
   - [~] Assurance: Kleioscan, SPO tools, dApps
 `;
 
