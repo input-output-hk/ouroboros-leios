@@ -41,7 +41,7 @@ jobs:
             experimental-features = nix-command flakes
             accept-flake-config = true
             extra-substituters = https://cache.iog.io
-            extra-trusted-public-keys = hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ=
+            extra-trusted-public-keys = cache.iog.io:WRJe6Seo/cztEAe2f1vTQw26eX+7A37tnps9jdUsgJA=
 
       - name: 🗂️ Setup Cachix for IOG cache
         uses: cachix/cachix-action@v15

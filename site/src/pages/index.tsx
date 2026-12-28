@@ -88,6 +88,7 @@ let exceptions = {
   "2025-9": UTCDateTime(2025, 9, 1, 14),
   "2025-12": UTCDateTime(2025, 11, 17, 14),
   "2026-6": UTCDateTime(2026, 6, 1, 14),
+  "2026-12": UTCDateTime(2026, 11, 23, 14),
 };
 
 function getNextMeeting(now = new Date()) {
@@ -349,7 +350,7 @@ function MonthlyReviewsSection() {
               <div className={styles.countdownContainer}>
                 <Link
                   className={styles.countdown}
-                  to="meet.google.com/qhx-joxe-rmz"
+                  to="https://meet.google.com/qhx-joxe-rmz"
                   target="_blank"
                   rel="noopener noreferrer"
                 >

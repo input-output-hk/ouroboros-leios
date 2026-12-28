@@ -42,14 +42,14 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: 'Ref to checkout and build (branch, tag, or sha). Defaults to the workflow ref.'
+        description: "Ref to checkout and build (branch, tag, or sha). Defaults to the workflow ref."
         required: false
-        default: ''
+        default: ""
         type: string
       push_images:
-        description: 'Push images to GHCR (even from a PR-style run)'
+        description: "Push images to GHCR (even from a PR-style run)"
         required: false
-        default: 'false'
+        default: "false"
         type: boolean
 
 env:
@@ -76,7 +76,7 @@ jobs:
           extra_nix_config: |
             accept-flake-config = true
             substituters = https://cache.nixos.org https://cache.iog.io
-            trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ=
+            trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= cache.iog.io:WRJe6Seo/cztEAe2f1vTQw26eX+7A37tnps9jdUsgJA=
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
@@ -91,9 +91,9 @@ jobs:
 
       # ----------------------------------------------------------------
       # x86_64-linux release tarball — `cardano-node-release` already
-      # strips upstream's cardano-node-linux to cardano-node, cardano-cli,
-      # tx-firehose and mempool-monitor, and drops bundled configs (see
-      # nix/release.nix), so CI just publishes what nix produced. Building
+      # strips upstream's cardano-node-linux to cardano-node, cardano-cli
+      # and snapshot-converter, and drops bundled
+      # configs (see nix/release.nix), so CI just publishes what nix produced. Building
       # this also realises cardano-node-static / cardano-cli-static in the
       # store, so the docker image below reuses those exact paths without
       # rebuilding.
@@ -120,7 +120,8 @@ jobs:
       # `cardano-node-leios` input. The flake exposes
       # `packages.<system>.cardano-node-leios-image`, a streamed
       # docker tarball of the statically-linked cardano-node +
-      # cardano-cli on a minimal layer (bash, coreutils, ca-certs).
+      # cardano-cli + snapshot-converter on a minimal layer
+      # (bash, coreutils, ca-certs).
       # Reuses the static binaries built above from the nix store.
       # ----------------------------------------------------------------
       - name: Extract metadata for cardano-node-leios (base)
@@ -229,7 +230,7 @@ jobs:
           extra_nix_config: |
             accept-flake-config = true
             substituters = https://cache.nixos.org https://cache.iog.io
-            trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ=
+            trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= cache.iog.io:WRJe6Seo/cztEAe2f1vTQw26eX+7A37tnps9jdUsgJA=
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
@@ -380,8 +381,7 @@ jobs:
 
   build-macos:
     name: "Build aarch64-darwin binaries"
-    # macos-14 = Apple Silicon (aarch64-darwin). macos-13 is Intel.
-    runs-on: macos-14
+    runs-on: macos-15
     permissions:
       contents: read
 
@@ -397,7 +397,7 @@ jobs:
           extra_nix_config: |
             accept-flake-config = true
             substituters = https://cache.nixos.org https://cache.iog.io
-            trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ=
+            trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= cache.iog.io:WRJe6Seo/cztEAe2f1vTQw26eX+7A37tnps9jdUsgJA=
 
       # `cardano-node-release` strips upstream's cardano-node-macos down
       # to the same set as the linux side (see nix/release.nix); CI just

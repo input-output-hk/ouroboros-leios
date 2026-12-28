@@ -17,6 +17,8 @@ keywords:
 
 One row per registered stake pool. A pool earns **$100 for each month** it qualifies, for up to three pools per participant. Where a participant registered more than once, pools from all their registrations count towards the three; if there are more than three, the pools in their latest registration take priority.
 
+**Paid on 29 October 2026.** All rewards in this table, $18,100 in total, were paid in ADA in a single Cardano mainnet transaction to all participants who qualified: `6200d0e3683be0dd37f39f6840b30226a441e853e83e6fff889f4046afa5d7ef`, view it on [Cardanoscan](https://cardanoscan.io/transaction/6200d0e3683be0dd37f39f6840b30226a441e853e83e6fff889f4046afa5d7ef) or [AdaStat](https://adastat.net/transactions/6200d0e3683be0dd37f39f6840b30226a441e853e83e6fff889f4046afa5d7ef). USD amounts were converted at 0.2058 USD/ADA, the CoinMarketCap ADA/USD close of 28 October 2026, for a total of 87,949.47 ADA.
+
 - **KYC:** the participant's identity verification and wallet check are both complete. Rewards are paid only to participants who completed KYC. ❌ means the checks were not completed within the KYC period, which has now closed.
 - **Jul blocks:** the pool produced at least one block on MusashiNet in July.
 - **Aug blocks (10-31):** the pool produced at least one block on MusashiNet from 10 August, when the network was reset. Blocks from 1 to 9 August alone do not cover most of the month and do not qualify.
@@ -59,7 +61,7 @@ Block counts come from KleioScan (kleioscan.com) for the MusashiNet networks tha
 | 27 | `pool19hfcy8n4ygj7g5e9ljj5tkref6gqq5a7w9jp9wag26wv5tv0vrl` | ✅ | ❌ | ❌ | ✅ | ✅ | 100 | Jul: no blocks; Aug: no blocks |
 | 28 | `pool19vlckzxxpz32dj5j84xtzut40tz002w6me6a6vc328v5yqrd2jx` | ✅ | ❌ | ✅ | ✅ | ✅ | 200 | Jul: no blocks |
 | 29 | `pool1a03qmcv5gassny47nnygnx4pzn3gvwf62ttqdtjk2tfwc2ts3xk` | ✅ | ❌ | ✅ | ✅ | ❌ | 100 | Jul: no blocks; Sep: no Metsuke data |
-| 30 | `pool1a56y6jg0ycq74nk2hr0ranusrefenl0s422mnnmqpqf32hmzw2e` | ✅ | ❌ | ❌ | ✅ | ✅ | 0 | Jul: no blocks; Aug: no blocks; Sep: shared relay 130.61.104.151:3010 with pool1jqrxz3x… for 464 h; relay 130.61.104.151:3010 with pool1pkhuhpj… for 465 h, over the 48-hour limit; not paid, pool1jqrxz3x… paid instead as the pool with most blocks |
+| 30 | `pool1a56y6jg0ycq74nk2hr0ranusrefenl0s422mnnmqpqf32hmzw2e` | ✅ | ❌ | ❌ | ✅ | ✅ | 100 | Jul: no blocks; Aug: no blocks |
 | 31 | `pool1aed7mtekax9pslhpnsydqwmg02uph38c35addynpdrufjaynkpu` | ✅ | ❌ | ✅ | ✅ | ✅ | 200 | Jul: no blocks |
 | 32 | `pool1agplfadvkvvpzd2gymlknn32x7ju4lqg3ynemdtjv48c6qvvp4p` | ✅ | ❌ | ✅ | ✅ | ❌ | 100 | Jul: no blocks; Sep: no Metsuke data |
 | 33 | `pool1ash2ka36g6hmvr90njmfvquuwsc5f6hs632970gkkwyp2rpumke` | ✅ | ❌ | ❌ | ✅ | ❌ | 0 | Jul: no blocks; Aug: no blocks; Sep: no Metsuke data |
@@ -72,7 +74,7 @@ Block counts come from KleioScan (kleioscan.com) for the MusashiNet networks tha
 | 40 | `pool1eay9exv7p7jhw6c4nggdglwvpgggsccax8t50n03wmjysm8xagh` | ✅ | ❌ | ❌ | ❌ | ❌ | 0 | Replaced in its registration by pool185ztd8n…, the pool the operator ran with the same application code; not paid |
 | 41 | `pool1ecp2e7yv75sw3y32kfx7hy8vc5fewflrm9wa7jps2r8ukn92y3z` | ✅ | ❌ | ✅ | ✅ | ❌ | 100 | Jul: no blocks; Sep: no Metsuke data |
 | 42 | `pool1ectn8ffx5w0x8xf4maczug5p4f5qscpe8wzm8kzwz4ydxdctkvg` | ✅ | ❌ | ❌ | ❌ | ❌ | 0 | Jul: no blocks; Aug: no blocks; Sep: no blocks |
-| 43 | `pool1eglx5vk8wfm959q8rngvq4et8j80qftjrakl37ehhammkqu8u0v` | ❌ | ❌ | ❌ | ✅ | ✅ | 0 | KYC not completed |
+| 43 | `pool1eglx5vk8wfm959q8rngvq4et8j80qftjrakl37ehhammkqu8u0v` | ✅ | ❌ | ❌ | ✅ | ✅ | 0 | KYC approved after payout calculations: no rewards for this period. Qualifies for October to December |
 | 44 | `pool1ektalsfq2dtz939ng9ms4yzj0sudytxs376q4jmxmcea67jd35a` | ✅ | ✅ | ✅ | ✅ | ✅ | 300 |  |
 | 45 | `pool1evtdu3h7qpqajatunktdcrmp6ef2dgwnurkdk62qm8hzzptp3dl` | ✅ | ❌ | ✅ | ✅ | ✅ | 200 | Jul: no blocks |
 | 46 | `pool1f6wrh4zus9cadzefllya2v40pj9ldfply3svlkk53282u3nyuke` | ✅ | ❌ | ❌ | ✅ | ✅ | 100 | Jul: no blocks; Aug: no blocks |
@@ -86,14 +88,14 @@ Block counts come from KleioScan (kleioscan.com) for the MusashiNet networks tha
 | 54 | `pool1gfeygmd86hgcg2dft2g3vx7u824rl29m2llzy9rl0mhcc2nh8s4` | ✅ | ❌ | ✅ | ✅ | ✅ | 200 | Jul: no blocks; Sep data shared in October, counted for September |
 | 55 | `pool1gfgvkydaj24yypsyjcawg4dnjyrpcs9h7j8ldzuty7j5xaf5luf` | ✅ | ✅ | ✅ | ✅ | ✅ | 300 | Aug: shared relay 109.228.52.195:3010 with pool1qvh8lse… for 1.5 h; relay 109.228.52.195:3010 with pool15svjdp7… for 0.1 h, under the 48-hour limit; no deduction |
 | 56 | `pool1gjymgja7vq9k6ajy3d5ygqxymctpdsqvja5yw8qf4kx3kpjc6su` | ❌ | ❌ | ✅ | ✅ | ❌ | 0 | KYC not completed; Sep: shared relay 178.168.53.97:3010 with pool16ag9njq… for 45 h, under the 48-hour limit; no deduction |
-| 57 | `pool1gt5lq6dl9mlfy770xwu4lvzn3l03nxxhkhj07rd4wpr8yv6aw0j` | ❌ | ❌ | ❌ | ✅ | ✅ | 0 | KYC not completed |
+| 57 | `pool1gt5lq6dl9mlfy770xwu4lvzn3l03nxxhkhj07rd4wpr8yv6aw0j` | ✅ | ❌ | ❌ | ✅ | ✅ | 0 | KYC approved after payout calculations: no rewards for this period. Qualifies for October to December |
 | 58 | `pool1gv4dg0u9egfts87d8jukzu68sa85hhtvvlpunmq7vry4zpfu4my` | ✅ | ❌ | ❌ | ✅ | ❌ | 0 | Jul: no blocks; Aug: no blocks; Sep: no Metsuke data |
 | 59 | `pool1gvagur2fvv2yf8cd0zleljfmgygmq727ct0d5te7dfaaz6xapg7` | ✅ | ❌ | ❌ | ❌ | ❌ | 0 | Over the 3-pool limit for its participant (the latest registration's pools take priority), not paid |
-| 60 | `pool1h9mquxald2tcu0lsccfzf6ntr8r7mu8qu3htj5z6fay26mqkxep` | ❌ | ❌ | ❌ | ✅ | ✅ | 0 | KYC not completed |
+| 60 | `pool1h9mquxald2tcu0lsccfzf6ntr8r7mu8qu3htj5z6fay26mqkxep` | ✅ | ❌ | ❌ | ✅ | ✅ | 0 | KYC approved after payout calculations: no rewards for this period. Qualifies for October to December |
 | 61 | `pool1hfk89ygm2xmn36grhyp7wmycdpc5u4kg5wldpscmfeajshemh4k` | ✅ | ❌ | ✅ | ✅ | ❌ | 100 | Jul: no blocks; Sep: no Metsuke data; Sep: shared relay 169.58.239.205:3010 with pool156c7dvm… for 75 h; relay 169.58.239.205:3010 with pool1450xdy6… for 75 h, over the 48-hour limit; allowed as a temporary move, each pool on its own relay for the rest of the month |
 | 62 | `pool1hts9z229runn8lrh2h5kcr9am9hypfr48080nxeerarpklym2sd` | ✅ | ❌ | ✅ | ✅ | ✅ | 200 | Jul: no blocks |
 | 63 | `pool1jmatwe3tygtufld2n5xaf7ac4568elg64zprvrup76wqqkcj3m9` | ✅ | ✅ | ✅ | ✅ | ✅ | 300 | Sep data shared in October, counted for September |
-| 64 | `pool1jqrxz3x602t5xj6k35m585zvzfr5cd6kcwx2metsjnnj6j4y75s` | ✅ | ❌ | ❌ | ✅ | ✅ | 100 | Jul: no blocks; Aug: no blocks; Sep: shared relay 130.61.104.151:3010 with pool1a56y6jg… for 464 h; relay 130.61.104.151:3010 with pool1pkhuhpj… for 464 h, over the 48-hour limit; paid as the pool with most blocks, pool1a56y6jg…, pool1pkhuhpj… not paid |
+| 64 | `pool1jqrxz3x602t5xj6k35m585zvzfr5cd6kcwx2metsjnnj6j4y75s` | ✅ | ❌ | ❌ | ✅ | ✅ | 100 | Jul: no blocks; Aug: no blocks |
 | 65 | `pool1jruvurjh23a452kck8gqkqnj7uuy8a2arnavzmg8vlj3gla23qz` | ✅ | ❌ | ❌ | ❌ | ❌ | 0 | Jul: no blocks; Aug: no blocks; Sep: no blocks |
 | 66 | `pool1jty4qara5gffpju9etgasgd2yfpxwrc6cpfhtz63507n55sz56c` | ✅ | ❌ | ✅ | ✅ | ✅ | 200 | Jul: no blocks |
 | 67 | `pool1jvpqkhmh8cefx4v208aj2h4g3grv4a4dwmg8hvglu9ed5twrhcz` | ❌ | ❌ | ❌ | ❌ | ❌ | 0 | KYC not completed |
@@ -110,7 +112,7 @@ Block counts come from KleioScan (kleioscan.com) for the MusashiNet networks tha
 | 78 | `pool1nmf4zdsnwszqn2qzx0mqw0q9qh5l02mafylq6qjd2kf2qftzkuz` | ✅ | ❌ | ❌ | ✅ | ✅ | 100 | Jul: no blocks; Aug: no blocks; Sep data shared in October, counted for September; Relay in Singapore: 35.240.247.32, the pool's only on-chain relay (ip-api.com, 2026-10-19) |
 | 79 | `pool1nxpv45mgx6jdx5d4ldpj0rgtq5l839xk8crpy0zqspkk7c6x54a` | ✅ | ❌ | ✅ | ✅ | ✅ | 200 | Jul: no blocks |
 | 80 | `pool1p8fwflysf9tkq3tnmplfevswzszfh0pwx80q5yhy6jlcx8fuwwx` | ✅ | ❌ | ✅ | ✅ | ✅ | 200 | Jul: no blocks |
-| 81 | `pool1pkhuhpjrfdufmdfsulpd6j862r4c02ppfzugtv9vxultxw30lvr` | ✅ | ❌ | ❌ | ✅ | ✅ | 0 | Jul: no blocks; Aug: no blocks; Sep: shared relay 130.61.104.151:3010 with pool1jqrxz3x… for 464 h; relay 130.61.104.151:3010 with pool1a56y6jg… for 465 h, over the 48-hour limit; not paid, pool1jqrxz3x… paid instead as the pool with most blocks |
+| 81 | `pool1pkhuhpjrfdufmdfsulpd6j862r4c02ppfzugtv9vxultxw30lvr` | ✅ | ❌ | ❌ | ✅ | ✅ | 100 | Jul: no blocks; Aug: no blocks |
 | 82 | `pool1qdkwyr0umcrc5vjquhe498qh74z3wz9ty6dg360y7evn7r478nu` | ✅ | ❌ | ✅ | ✅ | ✅ | 200 | Jul: no blocks |
 | 83 | `pool1qpk543ymtnegdpvz58jzrfsszrshmhwawjpuxk8t4ckexr7ghcz` | ✅ | ❌ | ✅ | ✅ | ✅ | 200 | Jul: no blocks |
 | 84 | `pool1qvh8lse5mathpl7etl2cpczjqag8ye9lpsmehmpcww2wyn37eha` | ✅ | ❌ | ✅ | ✅ | ✅ | 200 | Jul: no blocks; Aug: shared relay 109.228.52.195:3010 with pool1gfgvkyd… for 1.5 h; relay 109.228.52.195:3010 with pool15svjdp7… for 0.1 h, under the 48-hour limit; no deduction |

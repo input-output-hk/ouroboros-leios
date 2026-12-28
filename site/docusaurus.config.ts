@@ -61,6 +61,11 @@ const config: Config = {
             from: "/docs/development/monthly-reviews",
             to: "/docs/monthly-reviews",
           },
+          // Parameter graduation tool became a doc (2026-10-22)
+          {
+            from: "/parameter-graduation",
+            to: "/docs/parameter-graduation",
+          },
           // Join the musashi dojo link used in PR (2026-06-26)
           {
             from: "/join",
@@ -124,7 +129,7 @@ const config: Config = {
           type: "docSidebar",
           sidebarId: "developmentSidebar",
           position: "right",
-          label: "Research and development",
+          label: "Development",
         },
         {
           to: "/blog",
@@ -137,6 +142,10 @@ const config: Config = {
           position: "right",
           items: [
             {
+              to: "/docs/parameter-graduation",
+              label: "Parameter graduation",
+            },
+            {
               to: "https://leios.cardano-scaling.org/cost-estimator/",
               label: "Cost Estimator",
             },
@@ -147,10 +156,6 @@ const config: Config = {
             {
               to: "https://leios.cardano-scaling.org/mempool-viz/",
               label: "Mempool visualizer",
-            },
-            {
-              href: "https://www.insightmaker.com/insight/4DU4kmFVCFDaq30ux29PCe/Cardano-Throughput-v0-3",
-              label: "Throughput model",
             },
           ],
         },
@@ -212,32 +217,36 @@ const config: Config = {
           items: [
             {
               label: "Overview",
-              to: "/docs/development/overview",
+              to: "/docs/development/",
             },
             {
-              label: "Throughput simulation",
-              to: "/docs/development/throughput-simulation",
+              label: "Protocol Status",
+              to: "/docs/development/status",
             },
             {
-              label: "Simulation demonstration",
-              to: "/docs/development/simulation-demonstration",
-            },
-            {
-              label: "Cost estimator",
-              to: "/docs/development/cost-estimator",
+              label: "Benchmark reports",
+              to: "/docs/development/benchmark-reports",
             },
           ],
         },
         {
-          title: "Updates",
+          title: "Tools",
           items: [
             {
-              label: "Mempool Visualizer",
-              to: "https://leios.cardano-scaling.org/mempool-viz/",
+              to: "/docs/parameter-graduation",
+              label: "Parameter graduation",
             },
             {
-              label: "Throughput simulator",
-              to: "https://www.insightmaker.com/insight/4DU4kmFVCFDaq30ux29PCe/Cardano-Throughput-v0-3",
+              to: "https://leios.cardano-scaling.org/cost-estimator/",
+              label: "Cost Estimator",
+            },
+            {
+              to: "https://leios.cardano-scaling.org/visualizer",
+              label: "Visualizer",
+            },
+            {
+              to: "https://leios.cardano-scaling.org/mempool-viz/",
+              label: "Mempool visualizer",
             },
           ],
         },

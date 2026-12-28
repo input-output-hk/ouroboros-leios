@@ -437,13 +437,13 @@
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "mimir"
+        "type": "loki",
+        "uid": "loki"
       },
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "custom": {
             "axisBorderShow": false,
@@ -451,10 +451,10 @@
             "axisColorMode": "text",
             "axisLabel": "",
             "axisPlacement": "auto",
-            "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "line",
-            "fillOpacity": 9,
+            "barAlignment": -1,
+            "barWidthFactor": 0.82,
+            "drawStyle": "bars",
+            "fillOpacity": 94,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -463,17 +463,17 @@
             },
             "insertNulls": false,
             "lineInterpolation": "linear",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "auto",
+            "showPoints": "never",
             "showValues": false,
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "none"
+              "mode": "normal"
             },
             "thresholdsStyle": {
               "mode": "off"
@@ -495,7 +495,24 @@
           },
           "unit": "none"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "sum"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "viz": true,
+                  "legend": false,
+                  "tooltip": false
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -514,46 +531,47 @@
         },
         "tooltip": {
           "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "pluginVersion": "12.3.1",
       "targets": [
         {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
           "editorMode": "code",
-          "expr": "sum(cardano_node_metrics_Forge_ranking_block_total_count_counter{job=\"integrations/cardano-node\", environment=\"leios\"})",
-          "fromExploreMetrics": false,
+          "expr": "sum(count_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedBlock\"} [1m]))",
           "legendFormat": "sum",
-          "range": true,
-          "refId": "cardano_node_metrics_Forge_endorser_block_total_count_counter-avg"
+          "queryType": "range",
+          "refId": "sum"
         },
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "mimir"
+            "type": "loki",
+            "uid": "loki"
           },
-          "editorMode": "builder",
-          "expr": "cardano_node_metrics_Forge_ranking_block_total_count_counter{job=\"integrations/cardano-node\", environment=\"leios\"}",
-          "hide": false,
-          "instant": false,
+          "editorMode": "code",
+          "expr": "sum by (instance) (count_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedBlock\"} [1m]))",
           "legendFormat": "{{instance}}",
-          "range": true,
+          "queryType": "range",
           "refId": "A"
         }
       ],
-      "title": "Total Count",
+      "title": "Blocks forged per minute",
       "type": "timeseries"
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "mimir"
+        "type": "loki",
+        "uid": "loki"
       },
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "custom": {
             "axisBorderShow": false,
@@ -561,10 +579,10 @@
             "axisColorMode": "text",
             "axisLabel": "",
             "axisPlacement": "auto",
-            "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "line",
-            "fillOpacity": 9,
+            "barAlignment": -1,
+            "barWidthFactor": 0.82,
+            "drawStyle": "bars",
+            "fillOpacity": 94,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -573,127 +591,17 @@
             },
             "insertNulls": false,
             "lineInterpolation": "linear",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "auto",
+            "showPoints": "never",
             "showValues": false,
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": 0
-              },
-              {
-                "color": "red",
-                "value": 80
-              }
-            ]
-          },
-          "unit": "none"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 24,
-        "x": 0,
-        "y": 40
-      },
-      "id": 20,
-      "maxDataPoints": 500,
-      "options": {
-        "legend": {
-          "calcs": [],
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
-        }
-      },
-      "pluginVersion": "12.3.1",
-      "targets": [
-        {
-          "editorMode": "code",
-          "expr": "sum(cardano_node_metrics_Forge_ranking_block_total_tx_count_counter{job=\"integrations/cardano-node\", environment=\"leios\"})",
-          "fromExploreMetrics": false,
-          "legendFormat": "sum",
-          "range": true,
-          "refId": "cardano_node_metrics_Forge_endorser_block_total_tx_bytes_counter-avg"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "mimir"
-          },
-          "editorMode": "builder",
-          "expr": "cardano_node_metrics_Forge_ranking_block_total_tx_count_counter{job=\"integrations/cardano-node\", environment=\"leios\"}",
-          "hide": false,
-          "instant": false,
-          "legendFormat": "{{instance}}",
-          "range": true,
-          "refId": "A"
-        }
-      ],
-      "title": "Total Tx Count",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "mimir"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisBorderShow": false,
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "line",
-            "fillOpacity": 9,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            },
-            "insertNulls": false,
-            "lineInterpolation": "linear",
-            "lineWidth": 1,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "auto",
-            "showValues": false,
-            "spanNulls": false,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
+              "mode": "normal"
             },
             "thresholdsStyle": {
               "mode": "off"
@@ -715,7 +623,24 @@
           },
           "unit": "bytes"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "sum"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "viz": true,
+                  "legend": false,
+                  "tooltip": false
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -734,46 +659,47 @@
         },
         "tooltip": {
           "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "pluginVersion": "12.3.1",
       "targets": [
         {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
           "editorMode": "code",
-          "expr": "sum(cardano_node_metrics_Forge_ranking_block_total_tx_bytes_counter{job=\"integrations/cardano-node\", environment=\"leios\"})",
-          "fromExploreMetrics": false,
+          "expr": "sum(sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedBlock\"} | json v=\"measure.txSizeBytes\" | unwrap v [1m]))",
           "legendFormat": "sum",
-          "range": true,
-          "refId": "cardano_node_metrics_Forge_endorser_block_total_tx_bytes_counter-avg"
+          "queryType": "range",
+          "refId": "sum"
         },
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "mimir"
+            "type": "loki",
+            "uid": "loki"
           },
-          "editorMode": "builder",
-          "expr": "cardano_node_metrics_Forge_ranking_block_total_tx_bytes_counter{job=\"integrations/cardano-node\", environment=\"leios\"}",
-          "hide": false,
-          "instant": false,
+          "editorMode": "code",
+          "expr": "sum by (instance) (sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedBlock\"} | json v=\"measure.txSizeBytes\" | unwrap v [1m]))",
           "legendFormat": "{{instance}}",
-          "range": true,
+          "queryType": "range",
           "refId": "A"
         }
       ],
-      "title": "Total Tx Bytes",
+      "title": "Transaction bytes per minute",
       "type": "timeseries"
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "mimir"
+        "type": "loki",
+        "uid": "loki"
       },
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "custom": {
             "axisBorderShow": false,
@@ -781,10 +707,10 @@
             "axisColorMode": "text",
             "axisLabel": "",
             "axisPlacement": "auto",
-            "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "line",
-            "fillOpacity": 9,
+            "barAlignment": -1,
+            "barWidthFactor": 0.82,
+            "drawStyle": "bars",
+            "fillOpacity": 94,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -793,17 +719,17 @@
             },
             "insertNulls": false,
             "lineInterpolation": "linear",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "auto",
+            "showPoints": "never",
             "showValues": false,
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "none"
+              "mode": "normal"
             },
             "thresholdsStyle": {
               "mode": "off"
@@ -825,7 +751,24 @@
           },
           "unit": "none"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "sum"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "viz": true,
+                  "legend": false,
+                  "tooltip": false
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -844,46 +787,47 @@
         },
         "tooltip": {
           "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "pluginVersion": "12.3.1",
       "targets": [
         {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
           "editorMode": "code",
-          "expr": "sum(cardano_node_metrics_Forge_ranking_block_total_tx_xu_memory_counter{job=\"integrations/cardano-node\", environment=\"leios\"})",
-          "fromExploreMetrics": false,
+          "expr": "sum(sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedBlock\"} | json v=\"measure.exUnitsMemory\" | unwrap v [1m]))",
           "legendFormat": "sum",
-          "range": true,
-          "refId": "cardano_node_metrics_Forge_endorser_block_total_tx_xu_memory_counter-avg"
+          "queryType": "range",
+          "refId": "sum"
         },
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "mimir"
+            "type": "loki",
+            "uid": "loki"
           },
-          "editorMode": "builder",
-          "expr": "cardano_node_metrics_Forge_ranking_block_total_tx_xu_memory_counter{job=\"integrations/cardano-node\", environment=\"leios\"}",
-          "hide": false,
-          "instant": false,
+          "editorMode": "code",
+          "expr": "sum by (instance) (sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedBlock\"} | json v=\"measure.exUnitsMemory\" | unwrap v [1m]))",
           "legendFormat": "{{instance}}",
-          "range": true,
+          "queryType": "range",
           "refId": "A"
         }
       ],
-      "title": "Total Tx Memory",
+      "title": "Execution memory per minute",
       "type": "timeseries"
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "mimir"
+        "type": "loki",
+        "uid": "loki"
       },
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "custom": {
             "axisBorderShow": false,
@@ -891,10 +835,10 @@
             "axisColorMode": "text",
             "axisLabel": "",
             "axisPlacement": "auto",
-            "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "line",
-            "fillOpacity": 9,
+            "barAlignment": -1,
+            "barWidthFactor": 0.82,
+            "drawStyle": "bars",
+            "fillOpacity": 94,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -903,17 +847,17 @@
             },
             "insertNulls": false,
             "lineInterpolation": "linear",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "auto",
+            "showPoints": "never",
             "showValues": false,
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "none"
+              "mode": "normal"
             },
             "thresholdsStyle": {
               "mode": "off"
@@ -935,7 +879,24 @@
           },
           "unit": "none"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "sum"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "viz": true,
+                  "legend": false,
+                  "tooltip": false
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -954,46 +915,47 @@
         },
         "tooltip": {
           "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "pluginVersion": "12.3.1",
       "targets": [
         {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
           "editorMode": "code",
-          "expr": "sum(cardano_node_metrics_Forge_ranking_block_total_tx_xu_time_counter{job=\"integrations/cardano-node\", environment=\"leios\"})",
-          "fromExploreMetrics": false,
+          "expr": "sum(sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedBlock\"} | json v=\"measure.exUnitsSteps\" | unwrap v [1m]))",
           "legendFormat": "sum",
-          "range": true,
-          "refId": "cardano_node_metrics_Forge_endorser_block_total_tx_xu_time_counter-avg"
+          "queryType": "range",
+          "refId": "sum"
         },
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "mimir"
+            "type": "loki",
+            "uid": "loki"
           },
-          "editorMode": "builder",
-          "expr": "cardano_node_metrics_Forge_endorser_block_total_tx_xu_time_counter{job=\"integrations/cardano-node\", environment=\"leios\"}",
-          "hide": false,
-          "instant": false,
+          "editorMode": "code",
+          "expr": "sum by (instance) (sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedBlock\"} | json v=\"measure.exUnitsSteps\" | unwrap v [1m]))",
           "legendFormat": "{{instance}}",
-          "range": true,
+          "queryType": "range",
           "refId": "A"
         }
       ],
-      "title": "Total Tx Time",
+      "title": "Execution steps per minute",
       "type": "timeseries"
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "mimir"
+        "type": "loki",
+        "uid": "loki"
       },
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "custom": {
             "axisBorderShow": false,
@@ -1001,10 +963,10 @@
             "axisColorMode": "text",
             "axisLabel": "",
             "axisPlacement": "auto",
-            "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "line",
-            "fillOpacity": 9,
+            "barAlignment": -1,
+            "barWidthFactor": 0.82,
+            "drawStyle": "bars",
+            "fillOpacity": 94,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -1013,17 +975,17 @@
             },
             "insertNulls": false,
             "lineInterpolation": "linear",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "auto",
+            "showPoints": "never",
             "showValues": false,
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "none"
+              "mode": "normal"
             },
             "thresholdsStyle": {
               "mode": "off"
@@ -1045,7 +1007,24 @@
           },
           "unit": "decbytes"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "sum"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "viz": true,
+                  "legend": false,
+                  "tooltip": false
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -1064,35 +1043,36 @@
         },
         "tooltip": {
           "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "pluginVersion": "12.3.1",
       "targets": [
         {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
           "editorMode": "code",
-          "expr": "sum(cardano_node_metrics_Forge_ranking_block_total_tx_ref_script_size_bytes_counter{job=\"integrations/cardano-node\", environment=\"leios\"})",
-          "fromExploreMetrics": false,
+          "expr": "sum(sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedBlock\"} | json v=\"measure.refScriptsSizeBytes\" | unwrap v [1m]))",
           "legendFormat": "sum",
-          "range": true,
-          "refId": "cardano_node_metrics_Forge_endorser_block_total_tx_xu_time_counter-avg"
+          "queryType": "range",
+          "refId": "sum"
         },
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "mimir"
+            "type": "loki",
+            "uid": "loki"
           },
-          "editorMode": "builder",
-          "expr": "cardano_node_metrics_Forge_ranking_block_total_tx_ref_script_size_bytes_counter{job=\"integrations/cardano-node\", environment=\"leios\"}",
-          "hide": false,
-          "instant": false,
+          "editorMode": "code",
+          "expr": "sum by (instance) (sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedBlock\"} | json v=\"measure.refScriptsSizeBytes\" | unwrap v [1m]))",
           "legendFormat": "{{instance}}",
-          "range": true,
+          "queryType": "range",
           "refId": "A"
         }
       ],
-      "title": "Total Tx Ref Script Bytes",
+      "title": "Reference script bytes per minute",
       "type": "timeseries"
     },
     {
@@ -1110,13 +1090,13 @@
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "mimir"
+        "type": "loki",
+        "uid": "loki"
       },
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "custom": {
             "axisBorderShow": false,
@@ -1124,10 +1104,10 @@
             "axisColorMode": "text",
             "axisLabel": "",
             "axisPlacement": "auto",
-            "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "line",
-            "fillOpacity": 9,
+            "barAlignment": -1,
+            "barWidthFactor": 0.82,
+            "drawStyle": "bars",
+            "fillOpacity": 94,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -1136,17 +1116,17 @@
             },
             "insertNulls": false,
             "lineInterpolation": "linear",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "auto",
+            "showPoints": "never",
             "showValues": false,
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "none"
+              "mode": "normal"
             },
             "thresholdsStyle": {
               "mode": "off"
@@ -1168,7 +1148,24 @@
           },
           "unit": "none"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "sum"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "viz": true,
+                  "legend": false,
+                  "tooltip": false
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -1187,46 +1184,47 @@
         },
         "tooltip": {
           "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "pluginVersion": "12.3.1",
       "targets": [
         {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
           "editorMode": "code",
-          "expr": "sum(cardano_node_metrics_Forge_endorser_block_total_count_counter{job=\"integrations/cardano-node\", environment=\"leios\"})",
-          "fromExploreMetrics": false,
+          "expr": "sum(count_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\"} [1m]))",
           "legendFormat": "sum",
-          "range": true,
-          "refId": "cardano_node_metrics_Forge_endorser_block_total_count_counter-avg"
+          "queryType": "range",
+          "refId": "sum"
         },
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "mimir"
+            "type": "loki",
+            "uid": "loki"
           },
-          "editorMode": "builder",
-          "expr": "cardano_node_metrics_Forge_endorser_block_total_count_counter{job=\"integrations/cardano-node\", environment=\"leios\"}",
-          "hide": false,
-          "instant": false,
+          "editorMode": "code",
+          "expr": "sum by (instance) (count_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\"} [1m]))",
           "legendFormat": "{{instance}}",
-          "range": true,
+          "queryType": "range",
           "refId": "A"
         }
       ],
-      "title": "Total Count",
+      "title": "Blocks forged per minute",
       "type": "timeseries"
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "mimir"
+        "type": "loki",
+        "uid": "loki"
       },
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "custom": {
             "axisBorderShow": false,
@@ -1234,10 +1232,10 @@
             "axisColorMode": "text",
             "axisLabel": "",
             "axisPlacement": "auto",
-            "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "line",
-            "fillOpacity": 9,
+            "barAlignment": -1,
+            "barWidthFactor": 0.82,
+            "drawStyle": "bars",
+            "fillOpacity": 94,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -1246,17 +1244,17 @@
             },
             "insertNulls": false,
             "lineInterpolation": "linear",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "auto",
+            "showPoints": "never",
             "showValues": false,
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "none"
+              "mode": "normal"
             },
             "thresholdsStyle": {
               "mode": "off"
@@ -1278,7 +1276,24 @@
           },
           "unit": "none"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "sum"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "viz": true,
+                  "legend": false,
+                  "tooltip": false
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -1297,46 +1312,47 @@
         },
         "tooltip": {
           "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "pluginVersion": "12.3.1",
       "targets": [
         {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
           "editorMode": "code",
-          "expr": "sum(cardano_node_metrics_Forge_endorser_block_total_tx_count_counter{job=\"integrations/cardano-node\", environment=\"leios\"})",
-          "fromExploreMetrics": false,
+          "expr": "sum(sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\"} | json v=\"endorserBlock.references\" | unwrap v [1m]))",
           "legendFormat": "sum",
-          "range": true,
-          "refId": "cardano_node_metrics_Forge_endorser_block_total_tx_bytes_counter-avg"
+          "queryType": "range",
+          "refId": "sum"
         },
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "mimir"
+            "type": "loki",
+            "uid": "loki"
           },
-          "editorMode": "builder",
-          "expr": "cardano_node_metrics_Forge_endorser_block_total_tx_count_counter{job=\"integrations/cardano-node\", environment=\"leios\"}",
-          "hide": false,
-          "instant": false,
+          "editorMode": "code",
+          "expr": "sum by (instance) (sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\"} | json v=\"endorserBlock.references\" | unwrap v [1m]))",
           "legendFormat": "{{instance}}",
-          "range": true,
+          "queryType": "range",
           "refId": "A"
         }
       ],
-      "title": "Total Tx Count",
+      "title": "Transactions referenced per minute",
       "type": "timeseries"
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "mimir"
+        "type": "loki",
+        "uid": "loki"
       },
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "custom": {
             "axisBorderShow": false,
@@ -1344,10 +1360,10 @@
             "axisColorMode": "text",
             "axisLabel": "",
             "axisPlacement": "auto",
-            "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "line",
-            "fillOpacity": 9,
+            "barAlignment": -1,
+            "barWidthFactor": 0.82,
+            "drawStyle": "bars",
+            "fillOpacity": 94,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -1356,17 +1372,17 @@
             },
             "insertNulls": false,
             "lineInterpolation": "linear",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "auto",
+            "showPoints": "never",
             "showValues": false,
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "none"
+              "mode": "normal"
             },
             "thresholdsStyle": {
               "mode": "off"
@@ -1388,7 +1404,24 @@
           },
           "unit": "bytes"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "sum"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "viz": true,
+                  "legend": false,
+                  "tooltip": false
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -1407,46 +1440,47 @@
         },
         "tooltip": {
           "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "pluginVersion": "12.3.1",
       "targets": [
         {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
           "editorMode": "code",
-          "expr": "sum(cardano_node_metrics_Forge_endorser_block_total_tx_bytes_counter{job=\"integrations/cardano-node\", environment=\"leios\"})",
-          "fromExploreMetrics": false,
+          "expr": "sum(sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\"} | json v=\"measure.txSizeBytes\" | unwrap v [1m]))",
           "legendFormat": "sum",
-          "range": true,
-          "refId": "cardano_node_metrics_Forge_endorser_block_total_tx_bytes_counter-avg"
+          "queryType": "range",
+          "refId": "sum"
         },
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "mimir"
+            "type": "loki",
+            "uid": "loki"
           },
-          "editorMode": "builder",
-          "expr": "cardano_node_metrics_Forge_endorser_block_total_tx_bytes_counter{job=\"integrations/cardano-node\", environment=\"leios\"}",
-          "hide": false,
-          "instant": false,
+          "editorMode": "code",
+          "expr": "sum by (instance) (sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\"} | json v=\"measure.txSizeBytes\" | unwrap v [1m]))",
           "legendFormat": "{{instance}}",
-          "range": true,
+          "queryType": "range",
           "refId": "A"
         }
       ],
-      "title": "Total Tx Bytes",
+      "title": "Transaction bytes per minute",
       "type": "timeseries"
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "mimir"
+        "type": "loki",
+        "uid": "loki"
       },
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "custom": {
             "axisBorderShow": false,
@@ -1454,10 +1488,10 @@
             "axisColorMode": "text",
             "axisLabel": "",
             "axisPlacement": "auto",
-            "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "line",
-            "fillOpacity": 9,
+            "barAlignment": -1,
+            "barWidthFactor": 0.82,
+            "drawStyle": "bars",
+            "fillOpacity": 94,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -1466,17 +1500,17 @@
             },
             "insertNulls": false,
             "lineInterpolation": "linear",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "auto",
+            "showPoints": "never",
             "showValues": false,
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "none"
+              "mode": "normal"
             },
             "thresholdsStyle": {
               "mode": "off"
@@ -1498,7 +1532,24 @@
           },
           "unit": "none"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "sum"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "viz": true,
+                  "legend": false,
+                  "tooltip": false
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -1517,46 +1568,47 @@
         },
         "tooltip": {
           "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "pluginVersion": "12.3.1",
       "targets": [
         {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
           "editorMode": "code",
-          "expr": "sum(cardano_node_metrics_Forge_endorser_block_total_tx_xu_memory_counter{job=\"integrations/cardano-node\", environment=\"leios\"})",
-          "fromExploreMetrics": false,
+          "expr": "sum(sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\"} | json v=\"measure.exUnitsMemory\" | unwrap v [1m]))",
           "legendFormat": "sum",
-          "range": true,
-          "refId": "cardano_node_metrics_Forge_endorser_block_total_tx_xu_memory_counter-avg"
+          "queryType": "range",
+          "refId": "sum"
         },
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "mimir"
+            "type": "loki",
+            "uid": "loki"
           },
-          "editorMode": "builder",
-          "expr": "cardano_node_metrics_Forge_endorser_block_total_tx_xu_memory_counter{job=\"integrations/cardano-node\", environment=\"leios\"}",
-          "hide": false,
-          "instant": false,
+          "editorMode": "code",
+          "expr": "sum by (instance) (sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\"} | json v=\"measure.exUnitsMemory\" | unwrap v [1m]))",
           "legendFormat": "{{instance}}",
-          "range": true,
+          "queryType": "range",
           "refId": "A"
         }
       ],
-      "title": "Total Tx Memory",
+      "title": "Execution memory per minute",
       "type": "timeseries"
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "mimir"
+        "type": "loki",
+        "uid": "loki"
       },
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "custom": {
             "axisBorderShow": false,
@@ -1564,10 +1616,10 @@
             "axisColorMode": "text",
             "axisLabel": "",
             "axisPlacement": "auto",
-            "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "line",
-            "fillOpacity": 9,
+            "barAlignment": -1,
+            "barWidthFactor": 0.82,
+            "drawStyle": "bars",
+            "fillOpacity": 94,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -1576,17 +1628,17 @@
             },
             "insertNulls": false,
             "lineInterpolation": "linear",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "auto",
+            "showPoints": "never",
             "showValues": false,
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "none"
+              "mode": "normal"
             },
             "thresholdsStyle": {
               "mode": "off"
@@ -1608,7 +1660,24 @@
           },
           "unit": "none"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "sum"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "viz": true,
+                  "legend": false,
+                  "tooltip": false
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -1627,46 +1696,47 @@
         },
         "tooltip": {
           "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "pluginVersion": "12.3.1",
       "targets": [
         {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
           "editorMode": "code",
-          "expr": "sum(cardano_node_metrics_Forge_endorser_block_total_tx_xu_time_counter{job=\"integrations/cardano-node\", environment=\"leios\"})",
-          "fromExploreMetrics": false,
+          "expr": "sum(sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\"} | json v=\"measure.exUnitsSteps\" | unwrap v [1m]))",
           "legendFormat": "sum",
-          "range": true,
-          "refId": "cardano_node_metrics_Forge_endorser_block_total_tx_xu_time_counter-avg"
+          "queryType": "range",
+          "refId": "sum"
         },
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "mimir"
+            "type": "loki",
+            "uid": "loki"
           },
-          "editorMode": "builder",
-          "expr": "cardano_node_metrics_Forge_endorser_block_total_tx_xu_time_counter{job=\"integrations/cardano-node\", environment=\"leios\"}",
-          "hide": false,
-          "instant": false,
+          "editorMode": "code",
+          "expr": "sum by (instance) (sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\"} | json v=\"measure.exUnitsSteps\" | unwrap v [1m]))",
           "legendFormat": "{{instance}}",
-          "range": true,
+          "queryType": "range",
           "refId": "A"
         }
       ],
-      "title": "Total Tx Time",
+      "title": "Execution steps per minute",
       "type": "timeseries"
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "mimir"
+        "type": "loki",
+        "uid": "loki"
       },
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "custom": {
             "axisBorderShow": false,
@@ -1674,10 +1744,10 @@
             "axisColorMode": "text",
             "axisLabel": "",
             "axisPlacement": "auto",
-            "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "line",
-            "fillOpacity": 9,
+            "barAlignment": -1,
+            "barWidthFactor": 0.82,
+            "drawStyle": "bars",
+            "fillOpacity": 94,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -1686,17 +1756,17 @@
             },
             "insertNulls": false,
             "lineInterpolation": "linear",
-            "lineWidth": 1,
+            "lineWidth": 0,
             "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "auto",
+            "showPoints": "never",
             "showValues": false,
             "spanNulls": false,
             "stacking": {
               "group": "A",
-              "mode": "none"
+              "mode": "normal"
             },
             "thresholdsStyle": {
               "mode": "off"
@@ -1718,7 +1788,24 @@
           },
           "unit": "decbytes"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "sum"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "viz": true,
+                  "legend": false,
+                  "tooltip": false
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -1737,35 +1824,36 @@
         },
         "tooltip": {
           "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "pluginVersion": "12.3.1",
       "targets": [
         {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
           "editorMode": "code",
-          "expr": "sum(cardano_node_metrics_Forge_endorser_block_total_tx_ref_script_size_bytes_counter{job=\"integrations/cardano-node\", environment=\"leios\"})",
-          "fromExploreMetrics": false,
+          "expr": "sum(sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\"} | json v=\"measure.refScriptsSizeBytes\" | unwrap v [1m]))",
           "legendFormat": "sum",
-          "range": true,
-          "refId": "cardano_node_metrics_Forge_endorser_block_total_tx_xu_time_counter-avg"
+          "queryType": "range",
+          "refId": "sum"
         },
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "mimir"
+            "type": "loki",
+            "uid": "loki"
           },
-          "editorMode": "builder",
-          "expr": "cardano_node_metrics_Forge_endorser_block_total_tx_ref_script_size_bytes_counter{job=\"integrations/cardano-node\", environment=\"leios\"}",
-          "hide": false,
-          "instant": false,
+          "editorMode": "code",
+          "expr": "sum by (instance) (sum_over_time({service=\"cardano-node\", ns=\"Forge.Loop.ForgedEndorserBlock\"} | json v=\"measure.refScriptsSizeBytes\" | unwrap v [1m]))",
           "legendFormat": "{{instance}}",
-          "range": true,
+          "queryType": "range",
           "refId": "A"
         }
       ],
-      "title": "Total Tx Ref Script Bytes",
+      "title": "Reference script bytes per minute",
       "type": "timeseries"
     }
   ],
