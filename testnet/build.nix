@@ -47,7 +47,7 @@
         runtimeEnv = {
           SOURCE_DIR = ./.;
           XRAY_SOURCE_DIR = ../demo/extras/x-ray;
-          # Reuse the proto-devnet dashboards until we ship testnet-specific ones.
+          ALLOY_MODULES_DIR = ../demo/proto-devnet/config/alloy-modules;
           DEMO_DASHBOARDS_DIR = ../demo/proto-devnet/config/dashboards;
           GRAFANA_SHARE = "${pkgs.grafana}/share/grafana";
         };

@@ -12,6 +12,8 @@ BASE="${1:-https://book.play.dev.cardano.org/environments-pre/leios}"
 DEST="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/config"
 
 mkdir -p "$DEST"
+staging=$(mktemp -d)
+trap 'rm -rf -- "$staging"' EXIT
 
 for f in \
   alonzo-genesis.json \
@@ -24,7 +26,10 @@ for f in \
   topology.json
 do
   printf '  %-26s' "$f"
-  curl -sfo "$DEST/$f" "$BASE/$f" && printf 'ok (%d bytes)\n' "$(wc -c < "$DEST/$f")"
+  curl -fsSL "$BASE/$f" -o "$staging/$f"
+  printf 'ok (%d bytes)\n' "$(wc -c < "$staging/$f")"
 done
+
+cp "$staging/"*.json "$DEST/"
 
 echo "Pinned from $BASE"

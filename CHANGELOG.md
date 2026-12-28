@@ -5,6 +5,300 @@ We are using the ouroboros-leios repository to cut releases on preliminary versi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 As a minor extension, we may also keep `UNRELEASED` changes on top of it.
 
+## rc-2026w51a - 2026-12-20
+
+Release built from the `cardano-node` [11.3.0 tag](ihttps://github.com/IntersectMBO/cardano-node/releases/tag/11.3.0) and the same three experimental features on top as `rc-2026w51` (egress scheduler, fetch policy, adaptive endorsements).
+
+> [!IMPORTANT]
+>
+> **Use this instead of `rc-2026w51` on musashi**: The released `11.3` ledger changes Dijkstra rules compared to `rc-2026w51`, so if we ensure the musashi dojo remains compatible with 11.3 and the upcoming 12.0 releases, use this version.
+>
+> No resync needed, it's a drop-in replacement to `rc-2026w51`.
+
+- Built on the `cardano-node` [11.3.0](https://github.com/IntersectMBO/cardano-node/releases/tag/11.3.0) release, with `cardano-ledger`, `cardano-api` 11.14 and `cardano-cli` 11.9 as released to CHaP
+  - The experimental features are merged onto the `ouroboros-consensus` 6.0.0.0, `ouroboros-network` 3.0.0.0 and `cardano-config` 4.0.0.1 releases.
+- A legacy-mode transaction may withdraw zero from an account whatever its balance [ledger#6362](https://github.com/IntersectMBO/cardano-ledger/pull/6362)
+- A transaction with PlutusV1-V3 scripts that sets starting account balance intervals fails with `StartingAccountBalanceIntervalsNotSupported` [ledger#6382](https://github.com/IntersectMBO/cardano-ledger/pull/6382)
+- The governance votes of retired stake pools are removed [ledger#6379](https://github.com/IntersectMBO/cardano-ledger/pull/6379)
+- A block and an endorser block hold at most 65535 transactions [ledger#6365](https://github.com/IntersectMBO/cardano-ledger/pull/6365)
+- `cardano-cli query leios-committee` shows the `poolId` of each seat [ledger#6378](https://github.com/IntersectMBO/cardano-ledger/pull/6378)
+  - Query this node with the `cardano-cli` of this release; the encoding of the result changed.
+- `cardano-cli stake-pool bls-registration-certificate` checks the network of the node before it reads a pool's parameters [cli#1525](https://github.com/IntersectMBO/cardano-cli/pull/1525)
+
+## rc-2026w51 - 2026-12-17
+
+Release built from all `main`, `master` and `release-node-11.3` branches with only the three experimental features on top (egress scheduler, fetch policy, adaptive endorsements) experimental Leios features on top.
+
+> [!IMPORTANT]
+>
+> **Requires respin:** This node cannot read the current `musashi` chain, which holds indefinite-length byte strings that 11.3 rejects [ledger#6326](https://github.com/IntersectMBO/cardano-ledger/pull/6326). Wait for the respin of `musashi` scheduled for 2026-12-18, then delete your local state, including `leios.vol.db` and `leios.imm.db`, and sync from genesis with the new network config from https://book.play.dev.cardano.org/adv-musashi.html (also in [testnet/config](testnet/config)).
+
+- Built on the `cardano-node` 11.3 release branch [node#6805](https://github.com/IntersectMBO/cardano-node/pull/6805)
+- The fetch policy fetches certified endorser blocks first, oldest first [#2594](https://github.com/IntersectMBO/ouroboros-consensus/pull/2594), [#2513](https://github.com/IntersectMBO/ouroboros-consensus/pull/2513)
+  - It runs on the reworked progress driver [network#5477](https://github.com/IntersectMBO/ouroboros-network/pull/5477)
+- A peer may queue at most 1 MB of LeiosFetch requests [#2593](https://github.com/IntersectMBO/ouroboros-consensus/pull/2593)
+- LeiosNotify sends the votes that follow in its log in one message [#2596](https://github.com/IntersectMBO/ouroboros-consensus/pull/2596), and forgets a peer's votes sooner [#2590](https://github.com/IntersectMBO/ouroboros-consensus/pull/2590)
+- The ledger checks each transaction of an endorser block against the hash and size the block references [ledger#6341](https://github.com/IntersectMBO/cardano-ledger/pull/6341)
+- Configurable `TxSubmissionMaxUnacknowledgedTxIds` and `TxSubmissionMaxTxIdsToRequest`, `10` by default, set the tx-submission window with `TxSubmissionLogicV2` [node#6810](https://github.com/IntersectMBO/cardano-node/pull/6810), [#2600](https://github.com/IntersectMBO/ouroboros-consensus/pull/2600)
+- Fixed adaptive endorsements tracing as `Leios.AdaptiveEndorsements`, with the `leiosAdaptiveEbCapacityScale` metric [#2569](https://github.com/IntersectMBO/ouroboros-consensus/pull/2569)
+- `cardano-cli query pool-state` shows a pool's BLS key as `key` and `registeredIn` [ledger#6366](https://github.com/IntersectMBO/cardano-ledger/pull/6366)
+- A mempool monitoring client sees now whether a Dijkstra transaction is phase-2 valid [#2578](https://github.com/IntersectMBO/ouroboros-consensus/pull/2578)
+
+## rc-2026w50 - 2026-12-14
+
+A bit later than expected, and built from the `leios-main-compat` branch of each repository: Main-based build that resembles very closely what `cardano-node` 11.3 will become, but with [ledger#6326](https://github.com/IntersectMBO/cardano-ledger/pull/6326) reverted, so that the node can still read the current `musashi` chain. This release adds the experimental new fetching policy for endorser blocks and migrates the Leios trace namespaces to what 11.3 will have.
+
+> [!NOTE]
+>
+> No respin. This node syncs the current `musashi` chain from rc-2026w49 nodes. We only tested syncing from genesis.
+>
+> **Update your trace configuration.** The Leios traces moved out of `Consensus.LeiosKernel` and `Consensus.LeiosPeer` into `Leios.Voting`, `Leios.VoteState`, `LeiosFetch.Client`, `LeiosFetch.Server` and `LeiosDB`. The node logs the old names as `Config namespace error: Illegal namespace Consensus.LeiosKernel` at startup, and their settings no longer apply. [testnet/config](testnet/config/config.json) uses the new names.
+>
+> We might be respinning soon though. The `musashi` chain holds indefinite-length byte strings, which node versions 11.3 and 12.0 no longer accept, so rc-2026w51 will likely need a respin.
+
+- Endorser block closures are fetched with a new fetch and hedge policy [#2513](https://github.com/IntersectMBO/ouroboros-consensus/pull/2513), [network#5477](https://github.com/IntersectMBO/ouroboros-network/pull/5477)
+  - A peer offers a closure only once it holds all of it, and the node turns to another peer when one is too slow.
+  - An endorser block that references a transaction above `maxTxSize` is rejected [#2581](https://github.com/IntersectMBO/ouroboros-consensus/pull/2581)
+- Block producers certify an endorser block only if they hold its closure and the closure applies, and otherwise forge an ordinary block [#2558](https://github.com/IntersectMBO/ouroboros-consensus/pull/2558)
+  - A block whose header turns out invalid is dropped instead of sent to peers that would disconnect.
+  - Blocks no longer exceed the ledger's reference script limits through sub-transactions [#2580](https://github.com/IntersectMBO/ouroboros-consensus/pull/2580)
+- Reading the mempool no longer waits for transactions being added [#2582](https://github.com/IntersectMBO/ouroboros-consensus/pull/2582)
+- A vote that claims a committee seat that does not exist is rejected as it arrives [#2584](https://github.com/IntersectMBO/ouroboros-consensus/pull/2584)
+- `cardano-cli query pool-state`, `pool-params` and `leios-committee` work over node-to-client v24, without the patch of rc-2026w49a [#2572](https://github.com/IntersectMBO/ouroboros-consensus/pull/2572)
+- Built against ouroboros-network 3.0 [network#5492](https://github.com/IntersectMBO/ouroboros-network/pull/5492)
+  - Tx-submission fetches a transaction again when a peer re-announces it after it left that peer's mempool [network#5490](https://github.com/IntersectMBO/ouroboros-network/pull/5490)
+  - Egress scheduling reports how connections rank as `Net.Egress.Standing`, with `egress.standing.*` metrics [network#5473](https://github.com/IntersectMBO/ouroboros-network/pull/5473)
+- Dijkstra block bodies are validated with the ledger's fixed checks, and Dijkstra transactions can fail with `OutsideForecast` [ledger#6336](https://github.com/IntersectMBO/cardano-ledger/pull/6336), [ledger#6350](https://github.com/IntersectMBO/cardano-ledger/pull/6350)
+- `cardano-cli` balances Dijkstra transactions with sub-transactions, also signed ones against a running node [api#1402](https://github.com/IntersectMBO/cardano-api/pull/1402), [cli#1507](https://github.com/IntersectMBO/cardano-cli/pull/1507)
+- Leios traces are split by component and their kinds lose the `Leios` prefix [#2559](https://github.com/IntersectMBO/ouroboros-consensus/pull/2559), [node#6806](https://github.com/IntersectMBO/cardano-node/pull/6806)
+  - For example `VoteAcquired` is now `Leios.VoteState.VoteAdded`, and `FetchBodyArrival` is now `LeiosFetch.Client.BlockArrived`.
+  - New metrics `cumulativeTxs`, `cumulativeTxBytes`, `cumulativeTxExUnitsMem` and `cumulativeTxExUnitsSteps`.
+  - Adaptive endorsements trace nothing for now [#2569](https://github.com/IntersectMBO/ouroboros-consensus/pull/2569)
+  - The dashboards and the visualizer in this repository read the new traces. Panels without a source in this node are gone.
+- `PreparedForging`, `true` by default, replaces `PreparedForgingLeadSlots` [node#6808](https://github.com/IntersectMBO/cardano-node/pull/6808)
+  - New `LeiosAnnouncementAgeLimits` with `Send` and `Receive` in seconds, `300` and `600` by default: the node relays announcements up to `Send` old and disconnects a peer that relays one older than `Receive`.
+  - The startup warnings `unrecognised configuration key(s): PreparedForgingLeadSlots` and `Missing EgressBudgetMbps` are harmless.
+
+## rc-2026w49a - 2026-12-04
+
+A small patch release on top of w49 that patches the Node-to-Client v23 API to support the new queries.
+
+> [!NOTE]
+>
+> No state wipe and no respin: chain, database and wire formats are unchanged from w49.
+
+- `cardano-cli query pool-state`, `pool-params` and `leios-committee`, and `stake-pool bls-registration-certificate` reading a pool's parameters from a node, no longer fail with `Unsupported feature for the node-to-client protocol version` [consensus@9a86feebb6](https://github.com/IntersectMBO/ouroboros-consensus/commit/9a86feebb6e95625f5f0acf8d60a82a989ead3a4)
+
+### Known issues
+
+- `cardano-cli stake-pool bls-registration-certificate` with `--current-params` prints `Old BLS key: none (first registration)` for a pool that already has a BLS key; the certificate it writes is correct.
+
+## rc-2026w49 - 2026-12-03
+
+Contains all production-grade features, while some of the Leios/Dijkstra work in still in-review. Built from the `leios-main` branch of each repository. It no longer carries the prototype's wire and certificate formats, so it requires a respin.
+
+> [!IMPORTANT]
+>
+> **Requires respin:** This node can neither talk to rc-2026w48 or prototype nodes nor read their chain. Wait for the respin of `musashi` on 2026-12-04, then delete your local state, including `leios.vol.db` and `leios.imm.db`, and sync from genesis with the new network config from https://book.play.dev.cardano.org/adv-musashi.html (also in [testnet/config](testnet/config)).
+
+- LeiosFetch requests an endorser block's transactions with a sparse bitmap [consensus#2541](https://github.com/IntersectMBO/ouroboros-consensus/pull/2541)
+- Node-to-client ChainSync sends a certifying block with its endorser block's transactions [consensus#2566](https://github.com/IntersectMBO/ouroboros-consensus/pull/2566)
+- The LeiosNotify server no longer keeps every finished reply until shutdown [consensus#2505](https://github.com/IntersectMBO/ouroboros-consensus/pull/2505)
+- Egress scheduling across peers credits the bytes the chain freshly announces, including endorser block closures [network#5473](https://github.com/IntersectMBO/ouroboros-network/pull/5473), [consensus#2565](https://github.com/IntersectMBO/ouroboros-consensus/pull/2565)
+- Tx-submission bounds what a peer advertises but never delivers [network#5458](https://github.com/IntersectMBO/ouroboros-network/pull/5458)
+- BLS keys and proofs of possession are encoded uncompressed [ledger#6290](https://github.com/IntersectMBO/cardano-ledger/pull/6290)
+- A pool's proof of possession is checked when its BLS key is registered and not kept in the ledger state [ledger#6226](https://github.com/IntersectMBO/cardano-ledger/pull/6226)
+- `cardano-cli` queries `leios-committee` and `pool-state`, and `stake-pool bls-registration-certificate` takes a pool's parameters from a node [cli#1478](https://github.com/IntersectMBO/cardano-cli/pull/1478), [cli#1490](https://github.com/IntersectMBO/cardano-cli/pull/1490)
+- `cardano-cli node key-gen-BLS` writes to stdout [cli#1514](https://github.com/IntersectMBO/cardano-cli/pull/1514)
+- The node no longer exits with an error from the ledger metrics tracer on shutdown [node#6782](https://github.com/IntersectMBO/cardano-node/pull/6782)
+- A pool's new parameters, including a new BLS key, take effect one epoch boundary later, after the stake snapshot, so delegators get an epoch to react [ledger#6310](https://github.com/IntersectMBO/cardano-ledger/pull/6310)
+- Plutus 1.73, with the full PlutusV4 cost model of 369 parameters in the Dijkstra genesis [api#1433](https://github.com/IntersectMBO/cardano-api/pull/1433), [ledger@fa5547e6f3](https://github.com/IntersectMBO/cardano-ledger/commit/fa5547e6f32509839e725f82f8b4e7edd0d1be63)
+- `tx-firehose` and `mempool-monitor` are built from `leios-main` too
+
+### Known issues
+
+- `cardano-cli query pool-state`, `pool-params` and `leios-committee` fail with `Unsupported feature for the node-to-client protocol version`, because the node does not offer the node-to-client version these queries need; use `query ledger-state` instead.
+
+### Configuration compared to the prototype
+
+- New `PreparedForgingLeadSlots`: how many slots ahead to prepare a block, `1` by default, `0` turns it off. Producers of full endorser blocks may want more.
+- `LeiosDbConfig` is ignored: the LeiosDB is always SQLite, as `leios.vol.db` and `leios.imm.db` in the database directory.
+- `LeiosMinOfferLead` is ignored: this node has no such limit.
+- `EgressBudgetMbps` and `EgressPollInterval` work as on the prototype: `250` by default, `0` turns scheduling off.
+- `LeiosAdaptiveEndorsements` works as on the prototype, disabled by default, can be enabled with `Enabled`, `Decrease`, `Increase` and `MinScale`.
+- `--shelley-bls-key` takes a file with one text envelope or a JSON array of them. Bulk credentials take the keys as a fourth entry.
+- At startup the node warns about `unrecognised configuration key(s)` for the Leios keys. That check does not know them; only `LeiosDbConfig` and `LeiosMinOfferLead` really are ignored.
+- The Dijkstra protocol parameter update in `cardano-cli` takes `--ref-inputs-cost-per-multi-asset-byte`, which replaces `--ref-inputs-cost-per-multi-asset-policy`.
+
+### Traces compared to the prototype
+
+All Leios events are structured. Nothing is written to stderr any more, and the prototype's free-form `Msg` events are gone.
+
+- `Consensus.LeiosKernel`
+  - Unchanged: `BlockForged`, `BlockAnnounced`, `BlockCertified`, `BlockAcquired`, `BlockTxsAcquired`, `EbValidated`, `Voted`, `NotVoted`, `Certified`, `AdaptiveEb`, `BodyHits`, `Db`, `Db.WriteAbandoned`, and at `Debug` `FetchBodyArrival`, `FetchTxsArrival` and `Db.WriteJobDone`.
+  - `Voted` and `Certified` name the slot of the endorser block. `AdaptiveEb` no longer reports the stake that voted.
+  - New: `QuorumMissed`, `AggregationFailed` (`Warning`), `Db.WriterQueueFull`, and at `Debug` `VoteAwaitingWindow` and `FetchTimings`, the stages of storing a fetched endorser block.
+  - Gone: `BlockStored`, `BlockPointMissing`, `VoteScheduled`, `CertifiedAndAnnounced`, `AnnouncementAccepted`, `FetchDecision`, `FreshBytes`, `DbException`, `Db.Copied`, `Db.Evicted`, `Db.SweepError`, `Db.CopyError`, `Db.FillsRejected`.
+- `Consensus.LeiosPeer` replaces the prototype's `Msg`, `Announcement` and `DbException` with events that name the peer
+  - `BlockServed` and `BlockTxsServed` with their sizes, `VoteTooLate`.
+  - `InvalidRequest` and `DbFailure` at `Warning`.
+  - At `Debug`: `BlockRequested`, `BlockTxsRequested` and `VoteAcquired`, which was under `Consensus.LeiosKernel` and now adds the vote's `weight` and the `tally` for its announcement.
+- `Forge.Loop` adds `ForgePrepared`, `ForgePreparedPartial` and `ForgeUnprepared`, saying whether a block was prepared in time.
+- `Leios.Voting` traces the voter itself: `EbValidating`, `EbValidated` with how long the validation took, `EbTxApplying` at `Debug`, and `Voted`.
+- `LeiosNotify.Remote` is unchanged and `LeiosFetch.Remote` renders a transactions request's bitmap as sparse bitmap chunks. Vote messages dominate the log at `Debug`, so silence them unless needed:
+  ```json
+  "LeiosNotify.Remote.Receive.Votes": { "severity": "Silence" },
+  "LeiosNotify.Remote.Send.Votes": { "severity": "Silence" }
+  ```
+- A fetched block's trace no longer lists its transaction ids [cardano-node](https://github.com/IntersectMBO/cardano-node/tree/ch1bo/trace-no-block-txids)
+- Metrics keep the prototype's names: `leiosFetch{Body,Txs}{Good,Extra,Evicted,Invalid}Bytes` and `leiosDb{Volatile,Immutable,Copied,Evicted}Ebs`, `leiosDbWalBytes`, `leiosDbWritesAbandoned`. Gone: `leiosFreshBytes`, `leiosDbCopyErrors`, `leiosDbSweepErrors`, `leiosDbFillsRejected`.
+
+### PR list 
+
+Built from these pull requests on top of each repository's `main` (or `master`):
+
+- `ouroboros-consensus` [leios-main](https://github.com/IntersectMBO/ouroboros-consensus/tree/leios-main)
+  - The Leios stack: [#2529](https://github.com/IntersectMBO/ouroboros-consensus/pull/2529), [#2402](https://github.com/IntersectMBO/ouroboros-consensus/pull/2402), [#2535](https://github.com/IntersectMBO/ouroboros-consensus/pull/2535), [#2557](https://github.com/IntersectMBO/ouroboros-consensus/pull/2557), [#2558](https://github.com/IntersectMBO/ouroboros-consensus/pull/2558), [#2559](https://github.com/IntersectMBO/ouroboros-consensus/pull/2559), [#2569](https://github.com/IntersectMBO/ouroboros-consensus/pull/2569)
+  - [#2541](https://github.com/IntersectMBO/ouroboros-consensus/pull/2541), [#2505](https://github.com/IntersectMBO/ouroboros-consensus/pull/2505), [#2499](https://github.com/IntersectMBO/ouroboros-consensus/pull/2499), [#2566](https://github.com/IntersectMBO/ouroboros-consensus/pull/2566), [#2565](https://github.com/IntersectMBO/ouroboros-consensus/pull/2565)
+- `ouroboros-network` [leios-main](https://github.com/IntersectMBO/ouroboros-network/tree/leios-main): [#5473](https://github.com/IntersectMBO/ouroboros-network/pull/5473), [#5458](https://github.com/IntersectMBO/ouroboros-network/pull/5458)
+- `cardano-ledger` [leios-main](https://github.com/IntersectMBO/cardano-ledger/tree/leios-main): [#6304](https://github.com/IntersectMBO/cardano-ledger/pull/6304), [#6290](https://github.com/IntersectMBO/cardano-ledger/pull/6290), [#6226](https://github.com/IntersectMBO/cardano-ledger/pull/6226), [#6310](https://github.com/IntersectMBO/cardano-ledger/pull/6310), and PlutusV4 genesis cost models of 369 parameters [fa5547e6f3](https://github.com/IntersectMBO/cardano-ledger/commit/fa5547e6f32509839e725f82f8b4e7edd0d1be63)
+- `cardano-base` [leios-main](https://github.com/IntersectMBO/cardano-base/tree/leios-main): [#707](https://github.com/IntersectMBO/cardano-base/pull/707)
+- `cardano-keys` [leios-main](https://github.com/IntersectMBO/cardano-keys/tree/leios-main): [#14](https://github.com/IntersectMBO/cardano-keys/pull/14)
+- `cardano-api` [leios-main](https://github.com/IntersectMBO/cardano-api/tree/leios-main): [#1383](https://github.com/IntersectMBO/cardano-api/pull/1383), [#1433](https://github.com/IntersectMBO/cardano-api/pull/1433)
+- `cardano-cli` [leios-main](https://github.com/IntersectMBO/cardano-cli/tree/leios-main): [#1478](https://github.com/IntersectMBO/cardano-cli/pull/1478), [#1490](https://github.com/IntersectMBO/cardano-cli/pull/1490), [#1514](https://github.com/IntersectMBO/cardano-cli/pull/1514)
+- `cardano-node` [leios-main](https://github.com/IntersectMBO/cardano-node/tree/leios-main): [#6785](https://github.com/IntersectMBO/cardano-node/pull/6785), [#6782](https://github.com/IntersectMBO/cardano-node/pull/6782), and several configuration and tracing commits
+
+## rc-2026w48 - 2026-11-29
+
+First node built from `main`, with the Leios work in review there, instead of `leios-prototype`. In fact, it is built in a compatible way from the namesake `leios-main-compat` branch. This is only temporary to have these nodes join the Musashi Dojo next to prototype nodes, before a proper respin with more rigorous checks.
+
+> [!IMPORTANT]
+>
+> **Resync from genesis.** The ledger and the LeiosDB changed. Remove the database directory before starting this version.
+>
+> Prototype nodes of rc-2026w47 and this node can talk to each other. We saw several peers use other builds that may negotiate the same `NodeToNodeV_16` and still fail to decode each other's Leios messages, which ends their connection.
+
+- Built from the Leios stack in review on `ouroboros-consensus` main ([#2515](https://github.com/IntersectMBO/ouroboros-consensus/pull/2515), [#2523](https://github.com/IntersectMBO/ouroboros-consensus/pull/2523), [#2529](https://github.com/IntersectMBO/ouroboros-consensus/pull/2529), [#2557](https://github.com/IntersectMBO/ouroboros-consensus/pull/2557), [#2558](https://github.com/IntersectMBO/ouroboros-consensus/pull/2558)), plus the prototype's wire and certificate formats on [leios-main-compat](https://github.com/IntersectMBO/ouroboros-consensus/tree/leios-main-compat)
+- Block producers prepare their block ahead of a slot they lead [#2558](https://github.com/IntersectMBO/ouroboros-consensus/pull/2558)
+  - On our 12-node devnet, forging took 37 ms at the median (the prototype takes 5–90 ms), and the devnet sustained 307 tx/s with three slots of lead.
+- A block that certifies an endorser block also announces one
+- A pool votes with several BLS keys, to keep voting across a key rotation [#2529](https://github.com/IntersectMBO/ouroboros-consensus/pull/2529)
+- Egress scheduling across peers, still experimental [network](https://github.com/IntersectMBO/ouroboros-network/tree/karknu/leios.main)
+  - Its allowance now counts the closures of fresh endorser blocks, not just their blocks and references [consensus](https://github.com/IntersectMBO/ouroboros-consensus/tree/karknu/leios.main)
+- The LeiosTxCache runs its IO-specialised code in the node [#2509](https://github.com/IntersectMBO/ouroboros-consensus/pull/2509)
+- Adaptive endorsements, still experimental and off by default [consensus](https://github.com/IntersectMBO/ouroboros-consensus/tree/ch1bo/leios-adaptive-endorsements)
+- `cardano-cli` from this release is needed to read this node's protocol state, for example for leadership schedules
+- `tx-firehose` and `mempool-monitor` are still built from `leios-prototype`
+
+## rc-2026w47 - 2026-11-20
+
+Hotfix to mitigate vote storms, but also improves reactivity of the fetch loop. Both should lead to lower diffusion times and highe resiliency. Last build that was made from `leios-prototype` branch.
+
+- Less naiive dedup of votes [consensus#2534](https://github.com/IntersectMBO/ouroboros-consensus/pull/2534) and only decompress signatures of relevant votes [consensus#2535](https://github.com/IntersectMBO/ouroboros-consensus/pull/2536)
+- Reduce fetch loop interval for higher reactivity [consensus#2531](https://github.com/IntersectMBO/ouroboros-consensus/pull/2531)
+
+> [!NOTE]
+>
+> No resync, no respin.
+
+## rc-2026w46 - 2026-11-15
+
+Small consensus release: Voters validate large endorser blocks much faster, and a memory leak in the LeiosNotify server is fixed.
+
+- Voters validate an endorser block's transactions at a constant cost per transaction, instead of one that grows with the endorser block [consensus#2498](https://github.com/IntersectMBO/ouroboros-consensus/pull/2498)
+  - Fewer votes arrive `tooLate` on large endorser blocks.
+- The LeiosNotify server no longer leaks memory through its busy counter [consensus#2500](https://github.com/IntersectMBO/ouroboros-consensus/pull/2500)
+
+> [!NOTE]
+>
+> No resync, no respin. Nodes of this and the w45 release can talk to each other, and a w45 configuration loads unchanged.
+
+## rc-2026w45 - 2026-11-06
+
+Small release with a few consensus internal changes: Adaptive endorsements react only to missed quorums, block producers stop fetching their own endorser blocks back, and the mempool waits for a committee that can reach a quorum.
+
+- Block producers scale down their endorser blocks only when certifiable announcements miss their quorum [consensus#2480](https://github.com/IntersectMBO/ouroboros-consensus/pull/2480)
+  - Each miss scales the capacity by `Decrease`, each quorum reached adds `Increase`, and it never drops below `MinScale`.
+  - The w44 keys `GainP`, `Attack`, `Release` and `AliveWindow` are ignored.
+  - Still experimental and off by default. Enable it with:
+    ```yaml
+    LeiosAdaptiveEndorsements:
+      Enabled: true
+    ```
+- A block producer no longer fetches its own endorser block's transactions back from peers [consensus#2477](https://github.com/IntersectMBO/ouroboros-consensus/pull/2477)
+- The fetch client writes endorser blocks and their transactions to the LeiosDb before handling the next reply [consensus#2477](https://github.com/IntersectMBO/ouroboros-consensus/pull/2477)
+  - Quick test balloon whether we need the book keeping complexity in practice
+- The mempool makes room for endorser blocks only once the epoch's committee can reach a quorum [consensus#2481](https://github.com/IntersectMBO/ouroboros-consensus/pull/2481)
+- `tx-firehose --pad-bytes N` pads every transaction with about `N` bytes of metadata
+
+> [!NOTE]
+>
+> No resync, no respin. Nodes of this and the w44 release can talk to each other, and a w44 configuration loads unchanged.
+
+## rc-2026w44 - 2026-10-31
+
+Several experimental network and consensus features: Nodes schedule their egress in tiers, block producers forge smaller endorser blocks while votes fall short, and bulk credentials can carry a BLS key per pool.
+
+> [!IMPORTANT]
+>
+> **Enable all experimental features.** To make most of this version on the musashi dojo, turn egress scheduler, adaptive endorsements and the V2 transaction submission logic all on. The attached `config.json` sets them:
+>
+> ```json
+> "EgressBudgetMbps": 250,
+> "LeiosAdaptiveEndorsements": { "Enabled": true },
+> "TxSubmissionLogicVersion": "TxSubmissionLogicV2"
+> ```
+>
+> Otherwise, no resync, no respin. Databases and wire formats are unchanged, so nodes of this and the w43 release can talk to each other. Should this release make any problems, feel free to revert back to w43.
+
+- Nodes schedule their egress across peers [network](https://github.com/IntersectMBO/ouroboros-network/tree/karknu/egress_scheduler.leios)/[consensus](https://github.com/IntersectMBO/ouroboros-consensus/tree/karknu/egress_scheduler.leios)
+  - New `EgressBudgetMbps` node configuration sets the budget shared among all peers, defaulting to 250. Set it to `0` to turn scheduling off.
+  - New metrics count, per tier, the peers served and how much the order slowed them (`egress.tier.<tier>.slowed.<n>x`), and the bytes sent and read per mini-protocol.
+- Inbound transaction submission polls most peers less often [network:egress_scheduler](https://github.com/IntersectMBO/ouroboros-network/tree/karknu/egress_scheduler.leios)
+  - Local roots, peers that recently delivered new transactions, and a few inbound peers rotated at random are polled at full speed. Every other peer waits between requests.
+  - A peer is asked for up to 10 transaction ids at once, from 6 before.
+  - A `MsgReplyTxs` listing a transaction twice is rejected with `ProtocolErrorTxNotRequested`.
+  - Fixes the transaction-submission counters no longer being emitted under heavy load.
+- Block producers scale down the endorser blocks they forge if recent announcements lose their quorum margin [#2475](https://github.com/IntersectMBO/ouroboros-consensus/pull/2475)
+  - The margin is the stake that voted on any recent announcement minus the quorum threshold, so the controller works the same whether 97% or 80% of the stake votes, with no target to pick.
+  - Off by default. Enable it with a `LeiosAdaptiveEndorsements` section in the node configuration, shown here with the defaults:
+    ```yaml
+    LeiosAdaptiveEndorsements:
+      Enabled: true
+    ```
+  - Each sample is traced as `LeiosAdaptiveEb`, with the stake that voted, the stake alive, the margin share and the resulting capacity scale.
+- Voters open and close their voting window as the protocol parameters say [consensus:adaptive-endorsements](https://github.com/IntersectMBO/ouroboros-consensus/tree/ch1bo/leios-adaptive-endorsements)
+  - The window opens `3 * L_hdr` after the announcing slot and closes after `L_vote`. Before, it opened after 3s and closed 4s later, whatever the parameters.
+- `TraceLeiosEbValidated` reports how long validating an endorser block's transactions took, and how many bytes, execution units and reference-script bytes were validated in full [consensus#2443](https://github.com/IntersectMBO/ouroboros-consensus/pull/2443)
+- A node no longer serves a certifying block to local clients without its endorser block's transactions [consensus#2454](https://github.com/IntersectMBO/ouroboros-consensus/pull/2454)
+  - Where it would have, it now ends the client's connection with `CertRbWithoutEbTxs`.
+- Bulk credentials accept a BLS signing key per pool [cardano-node#6749](https://github.com/IntersectMBO/cardano-node/pull/6749)
+  - Each entry is `[opcert, vrf, kes]` or `[opcert, vrf, kes, bls]`, where `bls` is one key envelope or an array of them.
+- `tx-firehose` can vary its submission rate over time with `--tps-schedule`, e.g. `0:20,3600:250` ramps from 20 to 250 tx/s over an hour
+  - `--schedule-start` lets a restarted firehose resume the schedule.
+
+## rc-2026w43 - 2026-10-25
+
+A small consensus-only release: more efficient storing and serving of endorser blocks, block producers forge certifying blocks without reapplying the mempool, and the mempool fills to its byte capacity more consistently. This improved the forge loop timings and generally result in faster release of announcements and smoother data diffusion. 
+
+> [!IMPORTANT]
+>
+> **Requires resync, not a respin.** The LeiosDb stores endorser blocks in a new layout that a w42 node's databases are not migrated to. Delete the chain database along with `leios.vol.db` and `leios.imm.db`, and sync again. Wire formats are unchanged, so nodes of both versions can talk to each other.
+
+- The LeiosDb stores each endorser block's transactions as one blob [consensus#2449](https://github.com/IntersectMBO/ouroboros-consensus/pull/2449)
+  - Serving an endorser block's transactions reads bytes and never decodes.
+  - Transactions the node already has from other endorser blocks are copied locally, and only if their bytes hash to the listed transaction. Copies that do not are traced as `FillsRejected` and fetched instead.
+- Forging no longer reapplies the whole mempool [consensus#2449](https://github.com/IntersectMBO/ouroboros-consensus/pull/2449)
+  - The mempool keeps a second view of its transactions with the announced endorser block's closure applied, so a block certifying it is forged from that view in milliseconds, which took up to 0.9s before.
+  - Adopting such a block makes that view the mempool's state instead of revalidating every transaction (`SwitchedToCertifyingView` trace).
+  - A block without a certificate is forged from the mempool's state as is, as long as no transaction's validity interval or the epoch ends before its slot.
+- The mempool no longer limits admission by the transactions' validation time
+- Fixes a `V2LSM` node segfaulting when reading more than 65,536 UTxO keys at once [consensus#2449](https://github.com/IntersectMBO/ouroboros-consensus/pull/2449)
+  - This can only be hit on really high Leios configurations, e.g. syncing a mempool with 10 MB worth of transactions
+  - `V2InMemory` nodes, were not affected.
+- Fixes the transaction cache holding on to one batch of transactions longer than needed [consensus#2436](https://github.com/IntersectMBO/ouroboros-consensus/pull/2436)
+  - A batch can be a whole endorser block's transactions. The retention was bounded, not a leak.
+
 ## rc-2026w42 - 2026-10-16
 
 Ships all the good things that happened since `11.2` on ledger, api and cli `master` branches. Consensus-wise it fixes how endorser blocks carry a transaction's script validity and an endorser block can no longer be certified across an epoch boundary, and the CLI gains a query for the Leios committee.

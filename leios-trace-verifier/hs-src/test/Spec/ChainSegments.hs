@@ -19,12 +19,16 @@ import LinearLeiosChain (
   Progress (..),
   Segment (..),
   Timings (..),
+  boundaryWaitSlots,
   carryAcross,
   checkpointEvery,
+  combinedSchedule,
   overlapSlots,
   runSegmented,
   segmentAuthoritative,
+  segmentInput,
  )
+import LinearLeiosLib (verifyChainStreamFromSlot, verifyChainTraceFromSlot)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldNotBe)
 
 -- | The timings the chain app uses. An announced EB's voting window opens at
@@ -41,7 +45,7 @@ stubChainData =
   ChainData
     { cdWinningSlots = Nothing
     , cdNumParties = 3
-    , cdStakeDistribution = [("node-0", 1000000000), ("node-1", 1000000000), ("node-2", 1000000000)]
+    , cdStakeDistribution = [1000000000, 1000000000, 1000000000]
     , cdSutIndex = 2
     , cdEpochLength = 10
     , cdMaxRBBody = 100
@@ -63,6 +67,66 @@ collectWith epochLen evs = do
 collect :: [ChainEvent] -> IO [Progress]
 collect = collectWith 10
 
+-- | Run the driver with the node answering for every epoch with the given
+--   schedule, so that every segment is governed by it and streamed.
+collectStreamed :: Integer -> [Integer] -> [ChainEvent] -> IO [Progress]
+collectStreamed epochLen ws evs = do
+  ref <- newIORef []
+  runSegmented
+    (\p -> modifyIORef' ref (p :))
+    timings
+    ( \b ->
+        pure
+          stubChainData
+            { cdEpochLength = epochLen
+            , cdWinningSlots = Just [s | s <- ws, s `div` epochLen == b `div` epochLen]
+            , cdNodeEpoch = b `div` epochLen
+            }
+    )
+    evs
+  reverse <$> readIORef ref
+
+-- | The node lags the boundary: it answers for the outgoing epoch until the tick
+--   given, and only then for the new one.
+collectLagging :: Integer -> Integer -> [ChainEvent] -> IO [Progress]
+collectLagging epochLen caughtUp evs = do
+  ref <- newIORef []
+  clock <- newIORef (0 :: Integer)
+  runSegmented
+    ( \p -> do
+        case p of
+          Saw (CSlot s) -> modifyIORef' clock (const (toInteger s))
+          _ -> pure ()
+        modifyIORef' ref (p :)
+    )
+    timings
+    ( \_ -> do
+        now <- readIORef clock
+        -- Before catching up, the tip is still in the epoch before 'caughtUp'.
+        let ep
+              | now >= caughtUp = now `div` epochLen
+              | otherwise = min (now `div` epochLen) (caughtUp `div` epochLen - 1)
+        pure stubChainData{cdEpochLength = epochLen, cdWinningSlots = Just [], cdNodeEpoch = ep}
+    )
+    evs
+  reverse <$> readIORef ref
+
+-- | The verdict of the batch verifier on a whole log, and that of the streaming
+--   verifier reading it once: the first violation's status, or "ok".
+batchVerdict, streamVerdict :: [Integer] -> [ChainEvent] -> Text
+batchVerdict ws evs =
+  fst (snd (verifyChainTraceFromSlot 3 2 stakes 1 4 7 ws True 100 evs 0))
+streamVerdict ws evs =
+  case [st | (_, (_, (st, _))) <- verifyChainStreamFromSlot 3 2 stakes 1 4 7 ws True 100 evs 0 evs, st /= "ok"] of
+    [] -> "ok"
+    (st : _) -> st
+
+stakes :: [Integer]
+stakes = [1000000000, 1000000000, 1000000000]
+
+authoritative :: [Progress] -> [Bool]
+authoritative ps = [segAuthoritative s | SegmentStarted s _ <- ps]
+
 violations :: [Progress] -> [Text]
 violations ps = [status | Violation _ _ status _ <- ps]
 
@@ -79,6 +143,12 @@ segmentStarts ps = [segStart s | SegmentStarted s _ <- ps]
 ticks :: Integer -> Integer -> [ChainEvent]
 ticks from to = [CSlot (fromInteger s) | s <- [from .. to]]
 
+-- | The node adopts a ranking block (hash, slot, parent) and it becomes the tip of
+--   its selected chain.  An EB is votable only once the block of its election slot
+--   heads the chain.
+adopt :: Text -> Integer -> Maybe Text -> [ChainEvent]
+adopt h s p = [CAdopted h (fromInteger s) p, CNewTip h (fromInteger s)]
+
 -- | An EB announced in slot 8 of a ten-slot epoch: its window opens in slot 11 and
 --   its deadline is slot 15, both in the next epoch. The vote is present, cast in the
 --   first slot of the window.
@@ -86,17 +156,19 @@ straddlingVoted :: [ChainEvent]
 straddlingVoted =
   ticks 0 7
     <> [CSlot 8, CAnnouncementAccepted "eb" 8, CEBAcquired "eb" 8]
+    <> adopt "rb8" 8 Nothing
     <> [CSlot 9, CSlot 10, CSlot 11, CVoted "eb" 8]
     <> ticks 12 16
 
 -- | The same, with the vote withheld. Runs past the deadline at slot 15, where a vote
---   is forced; abstention before then is licensed by 'Roles₃'. The obligation is only
+--   is forced; abstention before then is licensed by 'VT-Defer'. The obligation is only
 --   visible to a segment that carried the announcement across the boundary, so this is
 --   what distinguishes an overlapping split from a clean cut.
 straddlingUnvoted :: [ChainEvent]
 straddlingUnvoted =
   ticks 0 7
     <> [CSlot 8, CAnnouncementAccepted "eb" 8, CEBAcquired "eb" 8]
+    <> adopt "rb8" 8 Nothing
     <> ticks 9 16
 
 -- | Two announcements inside one slot. An EB announced at slot 2 is votable at 5;
@@ -106,6 +178,7 @@ twoAnnouncementsInOneSlot :: [ChainEvent]
 twoAnnouncementsInOneSlot =
   ticks 0 1
     <> [CSlot 2, CAnnouncementAccepted "eb2" 2, CEBAcquired "eb2" 2]
+    <> adopt "rb2" 2 Nothing
     <> [CSlot 3, CSlot 4]
     <> [ CSlot 5
        , CNodeIsLeader 5
@@ -114,6 +187,7 @@ twoAnnouncementsInOneSlot =
        , CRBForged "rb5" 5
        , CAnnouncementAccepted "eb5" 5
        ]
+    <> adopt "rb5" 5 (Just "rb2")
     <> ticks 6 9
 
 -- | Announcements in consecutive slots. The EB announced at slot 2 is superseded as
@@ -124,13 +198,15 @@ supersededBeforeVotable :: [ChainEvent]
 supersededBeforeVotable =
   ticks 0 1
     <> [CSlot 2, CAnnouncementAccepted "eb2" 2, CEBAcquired "eb2" 2]
+    <> adopt "rb2" 2 Nothing
     <> [CSlot 3, CAnnouncementAccepted "eb3" 3, CEBAcquired "eb3" 3]
+    <> adopt "rb3" 3 (Just "rb2")
     <> [CSlot 4, CSlot 5]
     <> [CSlot 6, CVoted "eb3" 3]
     <> ticks 7 9
 
--- | A vote for an EB the chain never announced must not establish its own
---   precondition by supplying the head for its slot.
+-- | A vote for an EB the chain never announced: no ranking block of the chain
+--   announces it, so the vote is not legal.
 voteForUnannouncedEB :: [ChainEvent]
 voteForUnannouncedEB =
   ticks 0 1
@@ -146,6 +222,7 @@ praosOnly :: [ChainEvent]
 praosOnly =
   ticks 0 3
     <> [CSlot 4, CNodeIsLeader 4, CRBForged "rb" 4, CMempoolRange 200 200]
+    <> adopt "rb" 4 Nothing
     <> ticks 5 9
 
 -- | The same, but with a mempool that fits. The gate still suppresses enforcement,
@@ -156,6 +233,7 @@ praosOnlyMempoolFits :: [ChainEvent]
 praosOnlyMempoolFits =
   ticks 0 3
     <> [CSlot 4, CNodeIsLeader 4, CRBForged "rb" 4, CMempoolRange 50 50]
+    <> adopt "rb" 4 Nothing
     <> ticks 5 9
 
 -- | The same leader slot, but preceded by a Leios acquisition, so the gate is open;
@@ -168,6 +246,7 @@ leiosActiveThenSilentLeader =
   ticks 0 1
     <> [CSlot 2, CAnnouncementAccepted "eb" 2, CEBAcquired "eb" 2, CSlot 3]
     <> [CSlot 4, CNodeIsLeader 4, CRBForged "rb" 4, CMempoolRange 200 200]
+    <> adopt "rb" 4 Nothing
     <> ticks 5 9
 
 -- | An EB announced in slot 4 of a ten-slot epoch: its window opens at 7 and its
@@ -182,6 +261,7 @@ lateDeadlineStraddling :: [ChainEvent]
 lateDeadlineStraddling =
   ticks 0 3
     <> [CSlot 4, CAnnouncementAccepted "eb" 4, CEBAcquired "eb" 4]
+    <> adopt "rb4" 4 Nothing
     <> ticks 5 13
 
 -- | A slot tick that repeats, then one that goes backwards — the shape concatenated
@@ -199,7 +279,9 @@ twoVotesOneSlot :: [ChainEvent]
 twoVotesOneSlot =
   ticks 0 1
     <> [CSlot 2, CAnnouncementAccepted "ebA" 2, CEBAcquired "ebA" 2]
+    <> adopt "rbA" 2 Nothing
     <> [CSlot 3, CAnnouncementAccepted "ebB" 3, CEBAcquired "ebB" 3]
+    <> adopt "rbB" 3 (Just "rbA")
     <> [CSlot 4, CSlot 5]
     <> [CSlot 6, CVoted "ebA" 2, CVoted "ebB" 3]
     <> ticks 7 13
@@ -212,7 +294,9 @@ twoVotesOneSlotHeadFirst :: [ChainEvent]
 twoVotesOneSlotHeadFirst =
   ticks 0 1
     <> [CSlot 2, CAnnouncementAccepted "ebA" 2, CEBAcquired "ebA" 2]
+    <> adopt "rbA" 2 Nothing
     <> [CSlot 3, CAnnouncementAccepted "ebB" 3, CEBAcquired "ebB" 3]
+    <> adopt "rbB" 3 (Just "rbA")
     <> [CSlot 4, CSlot 5]
     <> [CSlot 6, CVoted "ebB" 3, CVoted "ebA" 2]
     <> ticks 7 13
@@ -275,11 +359,11 @@ chainSegments = do
     it "adjudicates the slot against the EB that was voted for" $ do
       ps <- collectWith 100 twoAnnouncementsInOneSlot
       violations ps `shouldBe` []
-    it "does not let a vote supply the head for an unannounced EB" $ do
-      -- eb2 was acquired but never announced, so it was never votable; the vote
-      -- must not make itself legal by becoming the slot's head.
+    it "rejects a vote for an EB the chain never announced" $ do
+      -- eb2 was acquired but never announced, so it was never votable: the head
+      -- of the chain the Praos node selects does not announce it.
       ps <- collectWith 100 voteForUnannouncedEB
-      violations ps `shouldBe` []
+      violations ps `shouldNotBe` []
     it "raises no obligation for a head superseded before its vote window opens" $ do
       ps <- collectWith 100 supersededBeforeVotable
       violations ps `shouldBe` []
@@ -380,3 +464,88 @@ chainSegments = do
       -- state, the obligation is invisible, and the abstention passes vacuously.
       ps <- collect straddlingUnvoted
       violations ps `shouldNotBe` []
+
+  describe "streaming a segment governed by the node's schedule" $ do
+    let fixtures =
+          [ ("straddlingVoted", straddlingVoted)
+          , ("straddlingUnvoted", straddlingUnvoted)
+          , ("twoAnnouncementsInOneSlot", twoAnnouncementsInOneSlot)
+          , ("supersededBeforeVotable", supersededBeforeVotable)
+          , ("voteForUnannouncedEB", voteForUnannouncedEB)
+          , ("leiosActiveThenSilentLeader", leiosActiveThenSilentLeader)
+          , ("lateDeadlineStraddling", lateDeadlineStraddling)
+          , ("twoVotesOneSlot", twoVotesOneSlot)
+          , ("twoVotesOneSlotHeadFirst", twoVotesOneSlotHeadFirst)
+          ]
+        leaders evs = [toInteger s | CNodeIsLeader s <- evs]
+    mapM_
+      ( \(name, evs) ->
+          it ("reaches the batch verdict on " <> name) $
+            streamVerdict (leaders evs) evs `shouldBe` batchVerdict (leaders evs) evs
+      )
+      fixtures
+    it "reaches the batch verdict on every prefix" $
+      sequence_
+        [ streamVerdict (leaders p) p `shouldBe` batchVerdict (leaders p) p
+        | (_, evs) <- fixtures
+        , k <- [1 .. length evs]
+        , let p = take k evs
+        ]
+    it "reads each event once: it reports one verdict per tick, and one at the end" $
+      length (verifyChainStreamFromSlot 3 2 stakes 1 4 7 [] True 100 [] 0 (ticks 0 45))
+        `shouldBe` 47
+    it "streams every segment when the node answers for each epoch" $ do
+      ps <- collectStreamed 10 [] straddlingVoted
+      authoritative ps `shouldBe` [True, True]
+    it "accepts a straddling vote that was cast" $ do
+      ps <- collectStreamed 10 [] straddlingVoted
+      violations ps `shouldBe` []
+    it "rejects a straddling vote that was withheld" $ do
+      ps <- collectStreamed 10 [] straddlingUnvoted
+      violations ps `shouldNotBe` []
+    it "sees an obligation whose deadline falls well past the boundary" $ do
+      ps <- collectStreamed 10 [] lateDeadlineStraddling
+      violations ps `shouldNotBe` []
+    it "rejects a vote for an EB the chain never announced" $ do
+      ps <- collectStreamed 100 [] voteForUnannouncedEB
+      violations ps `shouldNotBe` []
+    it "enforces the EB role in a slot the schedule gives the node" $ do
+      ps <- collectStreamed 100 [4] leiosActiveThenSilentLeader
+      violations ps `shouldNotBe` []
+    it "restarts after a gap without rejecting the jump" $ do
+      ps <- collectStreamed 100 [] tickGap
+      (violations ps, segmentStarts ps) `shouldBe` ([], [0, 5])
+    it "drops ticks that do not advance" $ do
+      ps <- collectStreamed 100 [] nonMonotonicTicks
+      (violations ps, segmentStarts ps) `shouldBe` ([], [0])
+    it "still reports at end of input" $ do
+      ps <- collectStreamed 100 [] (ticks 0 45)
+      streamEndedCount ps `shouldBe` 1
+
+  describe "the schedule governing a segment" $ do
+    let cd = stubChainData{cdWinningSlots = Just [12], cdNodeEpoch = 1}
+    it "is the queried one when nothing is carried" $
+      combinedSchedule False 10 Nothing 1 cd `shouldBe` Just [12]
+    it "joins the outgoing schedule for the carried slots" $
+      combinedSchedule True 3 (Just [1, 4, 8]) 1 cd `shouldBe` Just [4, 8, 12]
+    it "is none when the outgoing epoch had none" $
+      combinedSchedule True 3 Nothing 1 cd `shouldBe` Nothing
+    it "is none when the node answered for another epoch" $
+      combinedSchedule False 10 Nothing 2 cd `shouldBe` Nothing
+
+  describe "a streamed segment's input" $ do
+    it "ends with the tick that changes the epoch" $
+      segmentInput 10 0 7 (ticks 8 12) `shouldBe` ticks 8 10
+    it "ends with the tick after a gap" $
+      segmentInput 10 0 2 (ticks 3 4 <> ticks 6 8) `shouldBe` ticks 3 4 <> [CSlot 6]
+    it "drops ticks that do not advance" $
+      segmentInput 100 0 2 ([CSlot 3, CSlot 3, CSlot 2] <> ticks 4 5) `shouldBe` ticks 3 5
+
+  describe "a node that has not crossed the boundary yet" $ do
+    it "is waited for, and the epoch streamed once it has" $ do
+      ps <- collectLagging 100 105 (ticks 90 130)
+      (authoritative ps, violations ps) `shouldBe` ([True, True], [])
+    it "is given up on after a while, the epoch then verified from the log" $ do
+      -- Long epochs, so that the wait does not run into the next boundary.
+      ps <- collectLagging 10000 (10000 + boundaryWaitSlots + 50) (ticks 9990 (10000 + boundaryWaitSlots + 10))
+      authoritative ps `shouldBe` [True, False]

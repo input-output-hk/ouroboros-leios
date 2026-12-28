@@ -23,12 +23,33 @@ const sidebars: SidebarsConfig = {
   developmentSidebar: [
     {
       type: "category",
-      label: "Research and development",
+      label: "Development",
+      collapsed: false,
+      link: { type: "doc", id: "development/index" },
       items: [
-        "development/overview",
+        "development/status",
+        "parameter-graduation",
+        "development/benchmark-reports",
+        "development/cost-estimator",
+        "development/feasibility-report",
+        {
+          type: "category",
+          label: "Red Team assessments",
+          link: { type: "doc", id: "development/red-team/index" },
+          items: [
+            "development/red-team/december-2026",
+            "development/red-team/november-2026",
+          ],
+        },
+      ],
+    },
+    {
+      type: "category",
+      label: "Research",
+      link: { type: "doc", id: "development/research" },
+      items: [
         "development/throughput-simulation",
         "development/simulation-demonstration",
-        "development/cost-estimator",
       ],
     },
   ],

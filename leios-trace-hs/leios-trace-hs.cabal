@@ -35,6 +35,7 @@ library
       , containers
       , data-default
       , text
+      , time
       , vector
       , yaml
 

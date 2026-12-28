@@ -32,28 +32,28 @@ const MARK_SYMBOL: Record<Mark, string> = {
   empty: "",
 };
 
+const ISSUES_URL = "https://github.com/input-output-hk/ouroboros-leios/issues/";
+
 const VIEWBOX_W = 1120.77;
 const VIEWBOX_H = 471.62;
 
-function progressFraction(row: Row): number {
-  // Weighted progress across all stages: done = 1, ongoing = 0.5, else 0.
-  const weighted = row.cells.map((c) => {
-    if (c.mark === "done") return 1;
-    if (c.mark === "ongoing") return 0.5;
-    return 0;
+const MARK_COLOR: Record<Mark, string> = {
+  done: "var(--done)",
+  ongoing: "var(--ongoing)",
+  missing: "var(--missing)",
+  open: "var(--open)",
+  empty: "var(--empty)",
+};
+
+// One equal segment per stage, coloured like the stage dots.
+function ringGradient(row: Row): string {
+  const n = row.cells.length;
+  const stops = row.cells.map((c, i) => {
+    const from = (i / n) * 100;
+    const to = ((i + 1) / n) * 100;
+    return `${MARK_COLOR[c.mark]} ${from}% ${to}%`;
   });
-  return weighted.reduce((a, b) => a + b, 0) / weighted.length;
-}
-
-// Color of the filled portion: the worst non-empty mark present.
-// Priority (worst first): missing > open > ongoing > done.
-const WORST_ORDER: Mark[] = ["missing", "open", "ongoing", "done"];
-
-function worstMark(row: Row): Mark {
-  for (const m of WORST_ORDER) {
-    if (row.cells.some((c) => c.mark === m)) return m;
-  }
-  return "done";
+  return `conic-gradient(${stops.join(", ")})`;
 }
 
 function Pip({ mark }: { mark: Mark }) {
@@ -61,6 +61,42 @@ function Pip({ mark }: { mark: Mark }) {
     <span className={`${styles.pip} ${styles[`pip_${mark}`]}`}>
       {MARK_SYMBOL[mark]}
     </span>
+  );
+}
+
+function IssueLink({ issue }: { issue: number }) {
+  return (
+    <a
+      className={styles.issueLink}
+      href={`${ISSUES_URL}${issue}`}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      #{issue}
+    </a>
+  );
+}
+
+/** Done out of all details, e.g. "3/5", or nothing for a cell without details. */
+function DetailCount({ cell }: { cell: Cell }) {
+  if (!cell.details.length) return null;
+  const done = cell.details.filter((d) => d.mark === "done").length;
+  return (
+    <span className={styles.detailCount}>
+      {done}/{cell.details.length}
+    </span>
+  );
+}
+
+/** A cell's note or mark label, linked when the cell carries a link. */
+function CellLabel({ cell, label }: { cell: Cell; label?: string }) {
+  if (!label) return null;
+  return cell.href ? (
+    <a href={cell.href} target="_blank" rel="noopener noreferrer">
+      {label}
+    </a>
+  ) : (
+    <>{label}</>
   );
 }
 
@@ -91,12 +127,21 @@ function CellDetails({
         const label = labels.get(nameKey(d.text));
         return (
           <li key={i}>
-            <span
-              className={`${styles.detailPip} ${styles[`dot_${d.mark}`]}`}
-            />
+            {label ? (
+              <span
+                className={`${styles.detailCheck} ${styles[`pip_${d.mark}`]}`}
+              >
+                {MARK_SYMBOL[d.mark]}
+              </span>
+            ) : (
+              <span
+                className={`${styles.detailPip} ${styles[`dot_${d.mark}`]}`}
+              />
+            )}
             <span>
               {label && <span className={styles.stageChip}>{label}</span>}
               {d.text}
+              {d.issue && <IssueLink issue={d.issue} />}
             </span>
           </li>
         );
@@ -125,8 +170,12 @@ function StatusTable({
               <td>
                 <Pip mark={cell.mark} />
                 <span className={styles.markText}>
-                  {cell.note ?? MARK_LABEL[cell.mark]}
+                  <CellLabel
+                    cell={cell}
+                    label={cell.note ?? MARK_LABEL[cell.mark]}
+                  />
                 </span>
+                <DetailCount cell={cell} />
                 <CellDetails cell={cell} labels={labels} />
               </td>
             </tr>
@@ -152,8 +201,6 @@ function Widget({
   open: boolean;
   onToggle: () => void;
 }) {
-  const worst = worstMark(row);
-  const pct = Math.round(progressFraction(row) * 100);
   return (
     <div
       className={`${styles.widget} ${open ? styles.widgetOpen : ""}`}
@@ -167,8 +214,8 @@ function Widget({
         aria-label={row.name}
       >
         <span
-          className={`${styles.ring} ${styles[`ring_${worst}`]}`}
-          style={{ "--pct": `${pct}` } as React.CSSProperties}
+          className={styles.ring}
+          style={{ background: ringGradient(row) }}
           aria-hidden="true"
         >
           <span className={styles.ringInner} />
@@ -340,6 +387,12 @@ export function ReleaseStages({
                         <span className={styles.markText}>
                           {item.untracked ? "–" : MARK_LABEL[item.mark]}
                         </span>
+                        {item.refs
+                          .flatMap((r) => (r.issue ? [r.issue] : []))
+                          .filter((n, i, all) => all.indexOf(n) === i)
+                          .map((n) => (
+                            <IssueLink key={n} issue={n} />
+                          ))}
                       </td>
                       <td title={MARK_LABEL[item.assurance]}>
                         {!item.untracked && <Pip mark={item.assurance} />}
@@ -387,8 +440,11 @@ export function ProtocolMatrix({
                 <td key={i} title={cell.note ?? MARK_LABEL[cell.mark]}>
                   <Pip mark={cell.mark} />
                   {cell.note && (
-                    <span className={styles.matrixNote}>{cell.note}</span>
+                    <span className={styles.matrixNote}>
+                      <CellLabel cell={cell} label={cell.note} />
+                    </span>
                   )}
+                  <DetailCount cell={cell} />
                 </td>
               ))}
             </tr>
